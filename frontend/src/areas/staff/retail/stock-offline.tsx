@@ -1,9 +1,8 @@
 import { hashKey, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { Reach } from '../../../offline/not-the-internet';
-import { useMadeHere } from '../../../offline/stock-on-phone';
+import { useAverages, useMadeHere } from '../../../offline/stock-on-phone';
 import { figuresTime } from '../../../offline/read-cache';
 import { useReportOffline } from '../../../offline/saved-report';
-import { stockAsk } from '../../../offline/whole-stock';
 import { useStaff } from '../context';
 import type { StockChainLevel, StockLevel } from '../../../api/retail';
 import type { ListSelection } from './list-chain-state';
@@ -15,8 +14,8 @@ import type { StockFilter } from './stock-grouped';
 /** Under the buying prices of one shop made from the list of every shop, which has one average of them all. */
 export function AveragesOfAllShops({ queryKey, shown }: { queryKey: QueryKey; /** A buying price is on screen. */ shown: boolean }) {
   const { me } = useStaff();
-  const made = useMadeHere(queryKey);
-  if (!made || !shown || stockAsk(queryKey)?.branchId === null || (me.branches ?? []).length < 2) return null;
+  const averages = useAverages(queryKey);
+  if (!averages || !shown || (me.branches ?? []).length < 2) return null;
   return <p className="hint" data-testid="averages-of-all"><Reach>With no internet, a buying price is the average of all your shops.</Reach></p>;
 }
 
@@ -38,8 +37,8 @@ export function LevelFrom({ level, readAt, listAt }: { level: StockLevel | ''; r
   return <p className="hint" role="status" data-testid="level-from">{`Which items are ${level === 'low' ? 'low' : 'out of stock'} was last checked ${figuresTime(readAt, Date.now())}.`}</p>;
 }
 
-/** Said over every item, in place of the totals by category and by shop. */
-export const NO_TOTALS = 'Totals show when you are online. Here is every item.';
+/** Said over the items, in place of the totals by category and by shop. */
+export const NO_TOTALS = 'Totals show when you are online. Here are the items.';
 
 /** With no internet, whether the first page of the grouped list is not on the phone: what stock is worth is added up by the server (issue #1397). */
 export function useNoTotals(filter: StockFilter, chain: StockChainLevel[], range: ListSelection): boolean {

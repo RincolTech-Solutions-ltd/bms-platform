@@ -2022,7 +2022,7 @@ profile, refreshed when the app comes online, at sign-in and every 15 minutes (`
   at sign-out.
 - **My stock offline** (issue #1391, ADR-262): My stock and Prices and stock always open with no internet, on every shop, chip and search, also when
   nobody opened them on the phone: every list is made from one whole list the app reads by itself. One neutral line says what the copy does not hold:
-  "Inactive items show when you are online.", "Totals show when you are online. Here is every item.", "With no internet, a buying price is the average
+  "Inactive items show when you are online.", "Totals show when you are online. Here are the items.", "With no internet, a buying price is the average
   of all your shops." Low and Out have no count until the server gave one; opened with nothing known they say "Which items are low is not on this phone
   yet. It shows when you are online. Tap All to see every item."
 - **Every other report offline** (issue #1864, ADR-261): each money and stock report and list opens with the figures last seen on the phone for the

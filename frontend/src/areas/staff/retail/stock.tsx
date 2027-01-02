@@ -679,7 +679,7 @@ export function StockPage() {
         </>
       )}
       {!quiet && !grouped && (result.isPending || (result.data !== undefined && levelRead?.isPending)) && (all || branchId !== null) && <ListPending paused={(result.isPending ? result : levelRead ?? result).fetchStatus === 'paused'} instead={result.isPending ? (tooLong ? <Reach>{STOCK_TOO_LONG}</Reach> : undefined) : level === '' ? undefined : <Reach>{noLevelWords(level)}</Reach>}><SkeletonList label="Loading stock" /></ListPending>}
-      {!quiet && noTotals && <p className="hint" role="status" data-testid="no-totals"><Reach>{NO_TOTALS}</Reach></p>}
+      {!quiet && noTotals && (shown ?? 0) > 0 && <p className="hint" role="status" data-testid="no-totals"><Reach>{NO_TOTALS}</Reach></p>}
       {!quiet && !grouped && (
         <>
           <NotInTheCopy queryKey={all ? manyKey : oneKey} inactive={inactiveChosen} closed={all && showClosed} />

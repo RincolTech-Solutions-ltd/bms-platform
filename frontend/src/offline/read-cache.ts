@@ -3,6 +3,7 @@ import { droppedConnection, type Me } from '../api/client';
 import { businessToday, businessZone, daysBefore, showDayMonth } from '../api/business-day';
 import type { Connectivity } from './connectivity';
 import type { OfflineStore } from './store';
+import { newerRead } from './read-order';
 import { CATEGORIES_KEY, saysMore, searchedStock, stockAsk, unfilteredKey, type Whole } from './whole-stock';
 
 // Reading offline (issue #763, ADR-116, building on ADR-067): the figures last loaded on the screens a shop reads every day
@@ -113,6 +114,9 @@ export const REPORTS_MAX_BYTES = 1_000_000;
  * 5,000 items in 6 shops, each with two packages, are 4,750,000 characters. A longer list is not kept and its pages say so.
  */
 export const STOCK_MAX_BYTES = 6_000_000;
+
+/** Rows put in the whole list are written at most this often, and when the app is left: each time the whole record is written. */
+export const STOCK_WRITE_EVERY_MS = 5 * 60_000;
 
 /** About how many characters a list of rows takes, by every so many of them: a long list is not written out only to be counted. */
 export function sizeAbout(entry: ReadEntry): number {
@@ -241,7 +245,7 @@ export function entryOf(query: Query, now: number): ReadEntry | null {
 /** Whether the whole stock list kept beside the daily reads says all that this stock list does (issue #1391), so it needs no space of theirs. */
 function madeFromWhole(e: ReadEntry, whole: ReadEntry | undefined): boolean {
   const ask = whole && stockAsk(e.queryKey);
-  return Boolean(ask) && !saysMore(ask!, e.state.data, e.state.dataUpdatedAt, whole!.state.data as Whole, whole!.state.dataUpdatedAt);
+  return Boolean(ask) && !saysMore(ask!, e.state.data, whole!.state.data as Whole, newerRead(e.state, whole!.state));
 }
 
 /** The kept reads with the fresh ones in, newest first, those older than 30 days left out, cut to the size cap: one for the daily reads, one for the reports (issue #1864). */
@@ -330,9 +334,6 @@ export function restore(client: QueryClient, cache: ReadCache | null, now: numbe
 /** Whether what is being written into the query cache now is the server's own answer, for the keeper below. */
 let serverRows = false;
 
-/** True while {@link putServerRows} writes: the change is the server's, not the app's own. */
-export const inServersRows = (): boolean => serverRows;
-
 /** Puts rows the server has just answered into a list already read. The list keeps its own time and its mark to be read again: the rest of it is no newer. */
 export function putServerRows(client: QueryClient, query: Query, data: unknown): void {
   const { isInvalidated, dataUpdatedAt } = query.state;
@@ -387,6 +388,9 @@ export function keepReads(
   const [wholeHash, stockHashes] = [hashKey(wholeKey), new Set([wholeKey, CATEGORIES_KEY].map((key) => hashKey(key)))];
   let stockWritten: readonly (ReadEntry | undefined)[] = [];
   let tooLong = false;
+  // Set while the record was written a moment ago; `due`: it has changed since.
+  let resting: ReturnType<typeof setTimeout> | undefined;
+  let due = false;
   // Each kept read with its size, and the answer it was made from: a poll that brings the same answer (React Query keeps the
   // same object) only moves the time, without measuring the read again. Measured as it is written: rows put in one after the other cost one.
   const mine = new Map<string, { entry: ReadEntry; size?: number; raw?: unknown }>();
@@ -410,6 +414,9 @@ export function keepReads(
   const saveStock = async () => {
     const entriesNow = [...stockHashes].map((hash) => mine.get(hash)?.entry);
     if (entriesNow.every((e, i) => e === stockWritten[i])) return;
+    // A list read anew is written at once. A sale that changed a row of it, or the categories read once more, waits for the next ones.
+    const anew = entriesNow.some((e, i) => e && !stockWritten[i]) || entriesNow[0]?.state.dataUpdatedAt !== stockWritten[0]?.state.dataUpdatedAt;
+    if (!anew && resting !== undefined) return void (due = true);
     // What another start of the app kept is looked at once: after that the record is this keeper's own.
     const before = stockWritten.length === 0 ? await store.readCache(scope, 'stock') : null;
     if (!(await mayWrite(before))) return;
@@ -421,6 +428,9 @@ export function keepReads(
     if (tooLong) kept.delete(wholeHash);
     await store.putReadCache(scope, { savedAt: now(), access, entries: [...kept.values()], ...(tooLong && { tooLong }) }, 'stock');
     stockWritten = entriesNow;
+    due = false;
+    clearTimeout(resting);
+    if (!stopped) resting = setTimeout(() => { resting = undefined; if (due) save(); }, STOCK_WRITE_EVERY_MS);
   };
   const save = () => {
     timer = undefined;
@@ -436,9 +446,8 @@ export function keepReads(
         const daily = [...mine].filter(([hash]) => !stockHashes.has(hash)).map(([, m]) => m);
         const sizes = new Map(daily.map((m) => [m.entry, m]));
         const sizeOf = (e: ReadEntry) => { const m = sizes.get(e); return m ? (m.size ??= JSON.stringify(e).length) : JSON.stringify(e).length; };
-        const stock = mine.get(wholeHash)?.entry;
-        // A list is left to the whole one only once that is written.
-        const whole = stock && stockWritten.includes(stock) && sizeAbout(stock) <= maxStock ? stock : undefined;
+        // A list is left to the whole one only as that is written.
+        const whole = tooLong ? undefined : stockWritten.find((e) => e?.queryHash === wholeHash);
         const entries = merged(kept.filter((e) => !stockWritten.some((w) => w?.queryHash === e.queryHash)), daily.map((m) => m.entry), now(), READ_CACHE_MAX_BYTES, sizeOf, REPORTS_MAX_BYTES, whole);
         if (!stopped) await store.putReadCache(scope, { savedAt: now(), access, entries });
       })
@@ -453,9 +462,20 @@ export function keepReads(
     else return;
     timer ??= setTimeout(save, delayMs);
   });
+  // Left for another app, or about to be closed: nothing waits.
+  const left = () => {
+    if (document.visibilityState !== 'hidden' || (!due && timer === undefined)) return;
+    clearTimeout(timer);
+    clearTimeout(resting);
+    resting = undefined;
+    save();
+  };
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', left);
   const stop = () => {
     stopped = true;
     off();
+    clearTimeout(resting);
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', left);
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
   };

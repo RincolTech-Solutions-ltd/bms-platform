@@ -592,6 +592,8 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
   useEffect(() => {
     if (!svc || !scope || !client) return;
     let live = true;
+    // Said of the copy of these rights alone.
+    setStockTooLong(false);
     stopRestore.current = () => void (live = false);
     const now = () => svc.now().getTime();
     // The keeper of the old rights may still be writing: its copy is read (and thrown away) only once it has finished.
@@ -605,11 +607,12 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
       .then(
         async ([c, stock]) => {
           if (!live) return;
+          // The daily reads first: a shop's own list may carry buying prices that the whole list does not, and the lists made from that take them over.
+          keeper.adopt(restore(client, c, now(), access));
           if (usable(stock, access)) {
             keeper.adopt(restore(client, stock, now(), access), stock);
             setStockTooLong(stock.tooLong === true);
           }
-          keeper.adopt(restore(client, c, now(), access));
           // Kept before the app was updated (issue #847): shown, offline too, and written once under the new form.
           if (keptUnderOlderForm(c, access) && live) await keeper.rekey();
           if ([c, stock].some((copy) => copy && !usable(copy, access))) {

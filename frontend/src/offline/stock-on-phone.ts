@@ -2,9 +2,10 @@ import { useQueryClient, type Query, type QueryClient, type QueryKey } from '@ta
 import type { Me } from '../api/client';
 import { retail } from '../api/retail';
 import type { Connectivity } from './connectivity';
-import { figuresOf, stockScope } from './item-figures';
-import { inServersRows, markSaved, putServerRows } from './read-cache';
-import { CATEGORIES_KEY, madeFrom, rowOf, stockAsk, unfilteredKey, wholeShop, withNewer, type Whole } from './whole-stock';
+import { figuresOf, holdInBackground, stockScope } from './item-figures';
+import { markSaved, putServerRows } from './read-cache';
+import { newerRead } from './read-order';
+import { CATEGORIES_KEY, addedSince, averagesIn, madeFrom, rowOf, stockAsk, unfilteredKey, wholeShop, withItemAt, withNewer, type StockAsk, type Whole } from './whole-stock';
 
 // The whole stock list in the app (issue #1391, ADR-262): it is read quietly while there is internet, put right by every stock list read after
 // it, and with no internet every stock list the phone does not hold is made from it. The rules are in whole-stock.ts, the keeping in read-cache.ts.
@@ -23,12 +24,20 @@ const LOOK_MS = 1_000;
 const AGAIN_AFTER_MS = 2 * 60_000;
 
 /** The lists made on the phone, with no internet, from the whole list, each with the time it was given; an answer of the server has another. */
-const MADE = new WeakMap<Query, number>();
-const isMade = (query: Query | undefined): boolean => query?.state.data !== undefined && MADE.get(query) === query.state.dataUpdatedAt;
+const MADE = new WeakMap<Query, { at: number; averages: boolean }>();
+const isMade = (query: Query | undefined): boolean => query?.state.data !== undefined && MADE.get(query)?.at === query.state.dataUpdatedAt;
+/** Whole lists that a newer list has shown to miss an item: read again at the next look, however young. */
+const MISSES = new WeakSet<Query>();
 
 /** {@link isMade} for a page that reads the list under `queryKey`; the page is drawn again when the list changes. */
 export function useMadeHere(queryKey: QueryKey): boolean {
   return isMade(useQueryClient().getQueryCache().find({ queryKey, exact: true }));
+}
+
+/** Whether the buying prices of the list under `queryKey` are the averages of every shop, because it was made from the list of them all. */
+export function useAverages(queryKey: QueryKey): boolean {
+  const query = useQueryClient().getQueryCache().find({ queryKey, exact: true });
+  return isMade(query) && MADE.get(query!)?.averages === true;
 }
 
 /** An item by its id as the whole list has it, for a link to one item: its code finds it in the list, and its name is said, before or without the server. */
@@ -42,14 +51,16 @@ export function useHeldItem(me: Me): (id: string | undefined) => { id: string; c
   };
 }
 
-/** Keeps the whole list in memory however long no screen shows it: the other lists are made from it. */
+/** Keeps the whole list in memory however long no screen shows it: the other lists are made from it. And a save brings it the rows read for other lists. */
 function hold(query: Query | undefined): void {
-  if (query && query.gcTime !== Infinity) query.setOptions({ ...query.options, gcTime: Infinity });
+  if (!query) return;
+  if (stockAsk(query.queryKey)) holdInBackground(query, (data, branchId, row) => withItemAt(data as Whole, branchId, row));
+  if (query.gcTime !== Infinity) query.setOptions({ ...query.options, gcTime: Infinity });
 }
 
 /**
  * While there is no internet, gives every stock list on screen that the phone does not hold, or holds older, its rows out of the whole list, with
- * the time of that list. And puts what any stock list is answered with in the whole list. Returns how to stop.
+ * the time of that list. And puts what any stock list is answered with in the whole list, when it was asked for after it. Returns how to stop.
  */
 export function answerFromWhole(client: QueryClient, connectivity: Pick<Connectivity, 'online' | 'subscribe'>, me: () => Me | undefined): () => void {
   const cache = client.getQueryCache();
@@ -60,36 +71,59 @@ export function answerFromWhole(client: QueryClient, connectivity: Pick<Connecti
     const query = cache.find({ queryKey: unfilteredKey(shop), exact: true });
     return query && { query: query as Query, shop };
   };
+  /** The list with no filter of one shop, when a page has read it. */
+  const ownOf = (ask: StockAsk): Query | undefined => (ask.branchId === null ? undefined : cache.find({ queryKey: unfilteredKey(ask.branchId), exact: true }) as Query | undefined);
+  /** What a list is made from: the whole list, or the list of its own shop when that is newer, which has the items added since. */
+  const sourceOf = (ask: StockAsk): Query | undefined => {
+    const from = wholeOf();
+    const whole = from?.query.state.data === undefined || (from.shop !== null && from.shop !== ask.branchId) ? undefined : from.query;
+    const own = ownOf(ask);
+    return own?.state.data !== undefined && !isMade(own) && (!whole || newerRead(own.state, whole.state)) ? own : whole;
+  };
   const fill = (query: Query) => {
     const ask = stockAsk(query.queryKey);
     const who = me();
-    if (!ask || !who || connectivity.online()) return;
-    const from = wholeOf();
-    const whole = from?.query.state.data as Whole | undefined;
-    if (!from || whole === undefined || query === from.query || (Array.isArray(whole) && ask.branchId !== from.shop)) return;
-    const { data: before, dataUpdatedAt: readAt } = query.state;
-    const at = from.query.state.dataUpdatedAt;
+    if (!ask || !who || wholeShop(who) === undefined || connectivity.online()) return;
+    const source = sourceOf(ask);
+    if (!source || query === source || query === wholeOf()?.query) return;
+    const { data: before } = query.state;
     // What the phone holds itself stays when it is as new; a list with inactive items or closed shops also when it is older, for only it has them.
-    if (before !== undefined && (readAt >= at || ask.includeInactive || ask.includeClosed)) return;
-    const made = madeFrom(whole, ask, who, before);
+    if (before !== undefined && !isMade(query) && (ask.includeInactive || ask.includeClosed || !newerRead(source.state, query.state))) return;
+    const whole = source.state.data as Whole;
+    const made = madeFrom(whole, ask, who, ownOf(ask)?.state.data, before);
     if (made === undefined) return;
+    const at = source.state.dataUpdatedAt;
     client.setQueryData(query.queryKey, made, { updatedAt: at });
-    MADE.set(query, at);
+    MADE.set(query, { at, averages: averagesIn(whole, ask, made) });
     markSaved(query.queryHash, at);
     // Read again as soon as there is internet.
     query.invalidate();
   };
   const fillAll = () => cache.findAll({ queryKey: ['retail', 'stock'], type: 'active' }).forEach((q) => fill(q as Query));
-  const learn = (query: Query) => {
+  /** Puts the figures of these lists in the whole one, where they were asked for after it, the oldest first. A row read on its own: item-figures.ts. */
+  const learn = (lists: Query[]) => {
     const from = wholeOf();
-    if (!from) return;
-    if (query === from.query) return hold(query);
-    const ask = stockAsk(query.queryKey);
-    const whole = from.query.state.data as Whole | undefined;
-    if (!ask || whole === undefined || (Array.isArray(whole) && ask.branchId !== from.shop)) return;
-    const next = withNewer(whole, ask.branchId, query.state.data);
-    if (next !== whole) putServerRows(client, from.query, next);
+    const held = from?.query.state.data as Whole | undefined;
+    if (!from || held === undefined) return;
+    let whole = held;
+    const newer = lists.filter((q) => q !== from.query && q.state.data !== undefined && !isMade(q) && newerRead(q.state, from.query.state))
+      .sort((a, b) => (newerRead(a.state, b.state) ? 1 : -1));
+    for (const q of newer) {
+      const ask = stockAsk(q.queryKey);
+      if (!ask || (from.shop !== null && ask.branchId !== from.shop)) continue;
+      if (addedSince(whole, ask, q.state.data)) MISSES.add(from.query);
+      whole = withNewer(whole, ask.branchId, q.state.data);
+    }
+    if (whole !== held) putServerRows(client, from.query, whole);
   };
+  const answered = (query: Query) => {
+    if (query !== wholeOf()?.query) return learn([query]);
+    hold(query);
+    MISSES.delete(query);
+    // Lists asked for while this one was on its way, page after page, are newer than it.
+    learn(cache.findAll({ queryKey: ['retail', 'stock'] }) as Query[]);
+  };
+  let live = true;
   const off = cache.subscribe((event) => {
     const { query } = event;
     if (query.queryKey[0] !== 'retail' || query.queryKey[1] !== 'stock') return;
@@ -101,7 +135,8 @@ export function answerFromWhole(client: QueryClient, connectivity: Pick<Connecti
     }
     if (event.type !== 'updated') return;
     const { action } = event;
-    if (action.type === 'success' && (!action.manual || inServersRows())) learn(query);
+    // In a moment: when the read started is noted by another listener of the same answer (read-order.ts).
+    if (action.type === 'success' && !action.manual) queueMicrotask(() => { if (live) answered(query); });
     else if (action.type === 'setState' && query === wholeOf()?.query) fillAll();
     else if (action.type === 'fetch' || action.type === 'error') fill(query);
   });
@@ -111,6 +146,7 @@ export function answerFromWhole(client: QueryClient, connectivity: Pick<Connecti
   hold(wholeOf()?.query);
   fillAll();
   return () => {
+    live = false;
     off();
     offline();
   };
@@ -142,12 +178,13 @@ export function readInBackground(
     hold(query);
     // On screen it is the page's own to read again, which says so when that fails.
     if (query.isActive()) return false;
-    return now() - query.state.dataUpdatedAt >= STOCK_AGE_MS || (queryKey !== CATEGORIES_KEY && (figuresOf(client)?.again(stockScope(shop)).size ?? 0) > 0);
+    return MISSES.has(query) || now() - query.state.dataUpdatedAt >= STOCK_AGE_MS || (queryKey !== CATEGORIES_KEY && (figuresOf(client)?.again(stockScope(shop)).size ?? 0) > 0);
   };
   const read = async <T,>(queryKey: QueryKey, queryFn: (asked: { signal: AbortSignal }) => Promise<T>): Promise<boolean> => {
     if (!live || !connectivity.online() || !wanted(queryKey)) return true;
     try {
-      await client.fetchQuery({ queryKey, queryFn, gcTime: Infinity, retry: false });
+      // A page opened meanwhile joins this read, so it tries again as the page's own would.
+      await client.fetchQuery({ queryKey, queryFn, gcTime: Infinity, retry: client.getDefaultOptions().queries?.retry ?? 3 });
       return true;
     } catch {
       // Nobody asked for it, so nobody is told: the list of before stands, or there is none as before.

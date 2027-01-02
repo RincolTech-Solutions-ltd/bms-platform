@@ -21,23 +21,33 @@ who had used it with internet the same day. Two causes:
    only, on My stock and on Prices and stock. A person with one shop has that shop's list instead.
 2. **Read without being asked.** The app reads it, with the categories its chips are made of, three seconds or more after it starts, after the items
    copy and when nothing else is being read; then whenever it is older than 25 minutes, looked at every 15 minutes, so in practice every half hour.
-   It is the same read as the page's (one key, one function), so a list on screen is not read twice. It never shows an error, tries again after two
+   It is the same read as the page's (one key, one function), so a list on screen is not read twice. It never shows an error, tries again as a page would and then after two
    minutes, and stops at sign-out and when the person or their rights change. It costs about 60 KB compressed for 1,200 items in 3 shops and 440 KB for
    5,000 items in 6 shops, each time.
 3. **A record of its own.** It is kept in the store on the phone beside the daily reads (`stock:<host>|<user id>`), so nothing pushes it out, it pushes
    nothing out, and a daily read never writes it again. It may take 6,000,000 characters: 5,000 items in 6 shops, each with two packages, take 4,750,000. A longer list is
    not kept; its pages say "Your list of items is too long to keep on this phone. It shows when you are online.", and the single lists opened with
    internet are kept as before.
-4. **The newest figure wins.** What any stock list is answered with goes into the whole list, and its totals are added up again. The list keeps the
-   time it was read whole, so the time on the page is never newer than the figures. A list the phone holds itself stays when it is as new or newer.
-   When the internet is back every list made on the phone is read from the server.
-5. **Searches are not kept, and neither is a list the whole one covers.** A shop's list is kept only while it says something the whole one does not. So
+4. **The newest figure wins.** A stock list that was asked for after the whole list puts its figures in it, and the totals are added up again. What counts
+   is which read started first (`read-order.ts`), not which was answered last: a long list comes in several pages. Of two copies put back from the
+   phone the time decides. The whole list keeps the time it was read whole, so the time on the page is never newer than the figures. A list the phone
+   holds itself stays when it is as new or newer, and a shop's own list that is newer is what its searches and categories are made from, so an
+   item added since is found there; it is on All shops once the whole list is read again, at the next look. When the internet is back every list made on
+   the phone is read from the server.
+5. **A save costs little more.** After a save ADR-240 reads the changed items one by one. The whole list takes the row read for the shop of the save (the
+   items copy of Sell, or the shop's list), and only that row. Nothing is asked for it alone when every shop the save names is read anyway. Otherwise
+   (a price, which names no shop, or a shop with no copy on the phone) one row over all shops is asked for, after the other small reads, so no list on screen waits for it.
+   While a page shows All shops it is read for as before. A read of the whole list that a save interrupts starts again after two minutes. The record
+   is written at once when the list was read whole; changed rows are written at most every 5 minutes and when the app is left. A phone
+   that stops dead in between has the figures of the last writing, under the time of the list.
+6. **Searches are not kept, and neither is a list the whole one covers.** A shop's list is kept only while it says something the whole one does not. So
    the space of the daily reads is free for the sales and the rest.
-6. **What the list does not hold is said, in one line.** Inactive items and closed shops: "Inactive items show when you are online." Which items are
+7. **What the list does not hold is said, in one line.** Inactive items and closed shops: "Inactive items show when you are online." Which items are
    low or out is the server's to say (ADR-235: it depends on sales): the chip has no count, and opened it shows what the server said last, with when, or says that it
-   needs the internet. The totals by category and by shop are added up by the server: every item is shown in their place. The buying price of one
-   shop is the average of all the shops, and the page says so.
-7. **The rights are those of ADR-116.** The list is what the server answered this person. Made under other rights it is not shown, and goes. Where the
+   needs the internet. The totals by category and by shop are added up by the server: the items are shown in their place. The buying price of one
+   shop is the average of all the shops, and the page says so; for a person who may see it in some shops only the whole list has none, and the price is
+   the one the shop's own list had.
+8. **The rights are those of ADR-116.** The list is what the server answered this person. Made under other rights it is not shown, and goes. Where the
    owner keeps other shops' stock to each shop (`own_shop_stock_only`) no list names another shop's quantity. A buying price is there only when the
    server sent it. Signing out deletes both records.
 

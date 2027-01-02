@@ -147,7 +147,7 @@ export function PricesAndStockPage() {
             </div>
           )}
           {list.first.isPending && <ListPending paused={list.first.fetchStatus === 'paused'} instead={tooLong ? <Reach>{STOCK_TOO_LONG}</Reach> : undefined}><SkeletonList label="Loading prices and stock" /></ListPending>}
-          <AveragesOfAllShops queryKey={list.wholeKey} shown={cost} />
+          <AveragesOfAllShops queryKey={list.wholeKey} shown={cost && (list.lines?.length ?? 0) > 0} />
           <Problem error={list.error} />
           {none && search.term === '' && <EmptyState title="No items yet.">{canUse(me, 'restock') ? 'Buy stock to add items.' : 'Items show here once the owner adds them.'}</EmptyState>}
           {none && search.term !== '' && list.answered && <NoItem term={search.term} onClear={search.clear} />}

@@ -109,6 +109,15 @@ export const MOST_READS = 30;
 const AT_A_TIME = 6;
 const NONE: ReadonlySet<string> = new Set();
 
+/**
+ * The lists the app holds without any page asking: the whole stock list (issue #1391, ADR-262). Such a list takes the row of an item from whatever
+ * list of one shop it was read for, so a save asks nothing more for it. The function puts the row of a shop in the list's data.
+ */
+const inBackground = new WeakMap<Query, (data: unknown, branchId: string, row: Record<string, unknown>) => unknown>();
+export const holdInBackground = (query: Query, take: (data: unknown, branchId: string, row: Record<string, unknown>) => unknown): void => void inBackground.set(query, take);
+/** The shop a scope is of, for the lists whose rows hold a shop's own quantity. */
+const shopOf = (scope: Scope): string | null => (/^(stock|items):(?!all)(.+)$/.exec(scope)?.[2] ?? null);
+
 export interface ItemFigures {
   /** The items of a scope whose figure is being read again. */
   again(scope: Scope): ReadonlySet<string>;
@@ -164,6 +173,8 @@ export function followItemFigures(client: QueryClient): () => void {
   /** The newest row of each item read on its own, by scope and item. */
   const answers = new Map<string, Answer>();
   const waiting = new Map<Scope, ReadonlySet<string>>();
+  /** The shops of the last save of an item whose rows are still to come, for the lists held in the background. */
+  const shopsLeft = new Map<string, Set<string>>();
   /** The step at which the items copy of each shop was read. */
   const copied = new Map<Scope, number>();
   const listeners = new Set<() => void>();
@@ -194,11 +205,30 @@ export function followItemFigures(client: QueryClient): () => void {
     else return false;
     return true;
   };
+  /** Whether only lists held in the background, which no page shows, are of this scope. The items copies are of theirs too. */
+  const quiet = (scope: Scope) => !scope.startsWith('items:') && lists(scope).every((q) => inBackground.has(q) && !q.isActive());
+  /** The row of one shop goes into the lists held in the background too. */
+  const takeInBackground = (shop: string, id: string, from: Scope, { row, step }: Answer) => {
+    const left = shopsLeft.get(id);
+    left?.delete(shop);
+    for (const q of lists()) {
+      const take = inBackground.get(q);
+      const scope = scopeOfKey(q.queryKey) as Scope;
+      if (!take || scope === from) continue;
+      if (q.state.data !== undefined && (landed.get(q) ?? 0) <= step) {
+        const next = take(q.state.data, shop, row);
+        if (next !== q.state.data) putServerRows(client, q, next);
+      }
+      if (left?.size === 0 && quiet(scope)) mark(scope, id, false);
+    }
+  };
   const settle = (scope: Scope, id: string, answer: Answer) => {
     // Saved again since this was asked: it does not know of that save, and a later read is on its way.
     if ((saved.get(id) ?? 0) > answer.step || (answers.get(keyOf(scope, id))?.step ?? 0) > answer.step) return;
     answers.set(keyOf(scope, id), answer);
     const all = lists(scope).map((q) => put(q, id, answer)).every(Boolean);
+    const shop = shopOf(scope);
+    if (shop !== null) takeInBackground(shop, id, scope, answer);
     if (scope.startsWith('items:')) for (const copy of copies) for (const { branchId } of copy.holds(id)) if (itemsScope(branchId) === scope) copy.put(branchId, answer.row as Product);
     if (all) mark(scope, id, false);
     // The price in it may be newer than the copy's.
@@ -245,11 +275,16 @@ export function followItemFigures(client: QueryClient): () => void {
 
     const few = new Set(ids.slice(0, MOST_ITEMS));
     const rank = ([scope, at]: [Scope, { shown: boolean }]) => (at.shown ? 0 : shops.some((s) => scope.endsWith(`:${s}`)) ? 1 : 2);
-    const tasks = [...wanted].sort((a, b) => rank(a) - rank(b))
-      .flatMap(([scope, at]) => [...at.ids].filter((id) => few.has(id) && codes.has(id)).map((id) => ({ scope, id })))
-      .slice(0, MOST_READS);
-    const next = async (): Promise<void> => {
-      const task = tasks.shift();
+    const all = [...wanted].sort((a, b) => rank(a) - rank(b))
+      .flatMap(([scope, at]) => [...at.ids].filter((id) => few.has(id) && codes.has(id)).map((id) => ({ scope, id, quiet: quiet(scope) })));
+    const tasks = all.filter((t) => !t.quiet).slice(0, MOST_READS);
+    // Such a list waits for the rows of the shops the save names, when each is read anyway; otherwise it is read for after the others.
+    const asked = new Set(tasks.map((t) => `${shopOf(t.scope) ?? ''}|${t.id}`));
+    const covered = (id: string) => shops.length > 0 && shops.every((s) => asked.has(`${s}|${id}`));
+    ids.forEach((id) => (covered(id) ? shopsLeft.set(id, new Set(shops)) : shopsLeft.delete(id)));
+    const after = all.filter((t) => t.quiet && !covered(t.id)).slice(0, MOST_READS - tasks.length);
+    const next = async (from = tasks): Promise<void> => {
+      const task = from.shift();
       if (!task) return;
       const { scope, id } = task;
       if (saved.get(id) === step) {
@@ -257,10 +292,12 @@ export function followItemFigures(client: QueryClient): () => void {
         // Forgotten meanwhile (another person): the step is gone with the rest.
         if (answer && saved.has(id)) settle(scope, id, { ...answer, step, at: Date.now() });
       }
-      await next();
+      await next(from);
     };
     const some = tasks.length > 0;
-    if (some) readFirst(Promise.all(Array.from({ length: AT_A_TIME }, next)).then(() => reread([...wanted.keys()])));
+    const firsts = some ? Promise.all(Array.from({ length: AT_A_TIME }, () => next())).then(() => reread([...wanted.keys()])) : Promise.resolve();
+    if (some) readFirst(firsts);
+    if (after.length > 0) void firsts.then(() => next(after));
     // Every list is older than the save now; those that were stopped start again, and the screen that saved asks for the others.
     for (const q of lists()) void client.invalidateQueries({ queryKey: q.queryKey, exact: true, refetchType: stopped.includes(q) ? 'active' : 'none' });
     if (!some) reread([...wanted.keys()]);
@@ -337,6 +374,7 @@ export function followItemFigures(client: QueryClient): () => void {
       saved.clear();
       answers.clear();
       waiting.clear();
+      shopsLeft.clear();
       copied.clear();
       lastSave = 0;
       tell();

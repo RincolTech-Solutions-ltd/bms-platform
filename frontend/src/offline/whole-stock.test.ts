@@ -84,12 +84,12 @@ describe('the newest figure', () => {
   });
   it('keeps a shop list of its own only while it says more', () => {
     const at = ask({ branchId: A });
-    expect(saysMore(at, shop('2.000'), 2, whole, 1)).toBe(false);
-    expect(saysMore(at, shop('9.000'), 2, whole, 1)).toBe(true);
-    expect(saysMore(at, shop('9.000'), 1, whole, 2)).toBe(false);
-    expect(saysMore(ask({ branchId: A, includeInactive: true }), shop('2.000'), 1, whole, 2)).toBe(true);
-    expect(saysMore(ask({ branchId: A, level: 'low' }), [], 1, whole, 2)).toBe(true);
+    expect(saysMore(at, shop('2.000'), whole, true)).toBe(false);
+    expect(saysMore(at, shop('9.000'), whole, true)).toBe(true);
+    expect(saysMore(at, shop('9.000'), whole, false)).toBe(false);
+    expect(saysMore(ask({ branchId: A, includeInactive: true }), shop('2.000'), whole, false)).toBe(true);
+    expect(saysMore(ask({ branchId: A, level: 'low' }), [], whole, false)).toBe(true);
     const noCost = { ...whole, items: whole.items.map(({ cost_minor: _c, ...r }) => r) } as AllBranchesStock;
-    expect(saysMore(at, shop('2.000'), 1, noCost, 2)).toBe(true);
+    expect(saysMore(at, shop('2.000'), noCost, false)).toBe(true);
   });
 });

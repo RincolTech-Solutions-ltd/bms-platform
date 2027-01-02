@@ -42,14 +42,15 @@ const shelf = (count: number): Item[] => Array.from({ length: count }, (_, n) =>
 let items: Item[] = [];
 let online = true;
 let asked: string[] = [];
-let mayCost = true;
+/** Whether the server sends buying prices; `shops`: in the list of one shop alone, to a person who may see them there and not everywhere. */
+let mayCost: boolean | 'shops' = true;
 /** The shops whose quantities the server lists under an item, unless the owner keeps them to themselves. */
 let otherShops = true;
 
 const qty = (n: number) => `${n}.000`;
 type Query = { branch_id?: string; query?: string; category_id?: string; negative_only?: boolean; include_inactive?: boolean; stock_level?: string };
 function answer(path: string, q: Query = {}): unknown {
-  const basics = (i: Item) => ({ product_id: i.id, code: i.code, description: i.name, category_id: `cat-${i.category}`, category: `Test Category ${i.category}`, unit: 'piece', sell_minor: i.sell, ...(mayCost && { cost_minor: i.cost }) });
+  const basics = (i: Item) => ({ product_id: i.id, code: i.code, description: i.name, category_id: `cat-${i.category}`, category: `Test Category ${i.category}`, unit: 'piece', sell_minor: i.sell, ...((mayCost === true || (mayCost === 'shops' && path === '/api/v1/retail/stock')) && { cost_minor: i.cost }) });
   const found = items.filter((i) => (q.include_inactive || !i.inactive) && (!q.category_id || q.category_id === `cat-${i.category}`) && (!q.query || i.name.toLowerCase().includes(q.query.toLowerCase()) || i.code === q.query) && !q.stock_level);
   if (path === '/api/v1/retail/categories') return { items: CATEGORIES };
   if (path === '/api/v1/retail/stock/all-branches') {
@@ -201,7 +202,7 @@ describe('a phone that never opened My stock', () => {
     writeView(me.user_id ?? '', 'stock', 'grouped');
     start(me, store, noInternet(), ALL_BRANCHES, <StockPage />, false);
     await row('Sample number9');
-    expect(screen.getByTestId('no-totals').textContent).toContain('Here is every item');
+    expect(screen.getByTestId('no-totals').textContent).toContain('Here are the items');
   });
 
   it('says plainly that Low needs the internet, and gives no count', async () => {
@@ -307,5 +308,50 @@ describe('what the phone may not say', () => {
     await store.putReadCache(scope, { savedAt: Date.now(), access: accessOf(me), entries: [], tooLong: true }, 'stock');
     start(me, store, noInternet(), ALL_BRANCHES, <StockPage />, false);
     expect(await screen.findByText('Your list of items is too long to keep on this phone. It shows when you are online.')).toBeTruthy();
+  });
+
+  it.each(['on My stock itself', 'on another page first'])('that the buying price of one shop is an average of them all, opened %s', async (how) => {
+    mayCost = 'shops';
+    const me = owner();
+    const store = memoryStore();
+    start(me, store, testConnectivity(true), S1, <StockPage />);
+    await row('Sample number9');
+    await waitFor(async () => expect((await store.readCache(scopeOf('shop-one.example.test', me.user_id ?? ''), 'stock'))?.entries.length).toBe(2));
+    shutDown();
+    const app = start(me, store, noInternet(), S1, how.includes('itself') ? <StockPage /> : <Blank />, false);
+    await waitFor(() => expect(app.seen.offline?.readsLoading).toBe(false));
+    app.show(S1, <StockPage />);
+    await row('Sample number9');
+    expect(app.client.getQueryData(['retail', 'stock', S1, '', '', false, '', false])).toContainEqual(expect.objectContaining({ product_id: 'item-9', cost_minor: 809 }));
+    expect(screen.queryByTestId('averages-of-all')).toBeNull();
+  });
+
+  it('but says so of a price that is', async () => {
+    const me = owner();
+    const store = await kept(me);
+    start(me, store, noInternet(), S1, <StockPage />, false);
+    await row('Sample number9');
+    expect(screen.getByTestId('averages-of-all')).toBeTruthy();
+  });
+
+  it.each([false, true])('that every item is here, in the grouped view with nothing on the phone (too long: %s)', async (tooLong) => {
+    const me = owner();
+    const store = memoryStore();
+    if (tooLong) await store.putReadCache(scopeOf('shop-one.example.test', me.user_id ?? ''), { savedAt: Date.now(), access: accessOf(me), entries: [], tooLong: true }, 'stock');
+    writeView(me.user_id ?? '', 'stock', 'grouped');
+    const app = start(me, store, noInternet(), ALL_BRANCHES, <StockPage />, false);
+    await waitFor(() => expect(app.seen.offline?.readsLoading).toBe(false));
+    expect(await screen.findByText(tooLong ? /too long to keep/ : NOT_HERE)).toBeTruthy();
+    expect(screen.queryByTestId('no-totals')).toBeNull();
+  });
+
+  it('that the list is too long, once the rights changed', async () => {
+    const me = owner();
+    const store = memoryStore();
+    await store.putReadCache(scopeOf('shop-one.example.test', me.user_id ?? ''), { savedAt: Date.now(), access: accessOf(me), entries: [], tooLong: true }, 'stock');
+    const app = start(me, store, noInternet(), S1, <StockPage />, false);
+    await waitFor(() => expect(app.seen.offline?.stockTooLong).toBe(true));
+    app.show(S1, <StockPage />, owner({ branches: SHOPS.slice(0, 2) as never }));
+    await waitFor(() => expect(app.seen.offline?.stockTooLong).toBe(false));
   });
 });
