@@ -16,6 +16,10 @@ import { FindBar, NoItem, onlyMatch, useFindTerm } from './phone-find';
 import { ItemLink } from './screen-link';
 import { allBranchesKey } from './stock-elsewhere';
 import { ReadingRest } from './stock-rows';
+import { AveragesOfAllShops } from './stock-offline';
+import { ListPending, STOCK_TOO_LONG } from './phone-list';
+import { useOffline } from '../../../offline/offline-context';
+import { useMadeHere } from '../../../offline/stock-on-phone';
 import { OpenPriceHints, useOpenPrices, withOpenPrices } from './staff-prices';
 import { BranchRequired, ClosedNotCounted, Gate, NoStockHere, Problem, useBranchView, useIsPhone } from './ui';
 import { Reach } from '../../../offline/not-the-internet';
@@ -91,12 +95,13 @@ function useLines(allowed: boolean, all: boolean, branchId: string | null, term:
   const shown = answered ? answer : here;
   const marked = useMemo(() => (again.size === 0 ? shown : shown?.map((l) => (again.has(l.id) ? { ...l, again: true } : l))), [shown, again]);
   // Paused is React Query's word for no network: the search on the phone is then the answer there is.
-  const offline = searching && !answered && found.fetchStatus === 'paused';
+  const madeHere = useMadeHere(read(find.query).queryKey);
+  const offline = searching && (answered ? madeHere : found.fetchStatus === 'paused');
   return {
     lines: marked,
     first: whole,
     wholeKey: read('').queryKey,
-    answered: searching ? answered : whole.data !== undefined,
+    answered: searching ? answered && !madeHere : whole.data !== undefined,
     offline,
     searching: searching && !answered && !offline && !found.error,
     error: whole.error ?? (searching ? found.error : null),
@@ -108,6 +113,7 @@ export function PricesAndStockPage() {
   const { me } = useStaff();
   const { all, branchId } = useBranchView();
   const phone = useIsPhone();
+  const tooLong = useOffline()?.stockTooLong;
   const search = useLiveSearch();
   const list = useLines(canUse(me, 'pricesAndStock'), all, branchId, search.term);
   const [open, toggle] = useOpenLines();
@@ -140,9 +146,8 @@ export function PricesAndStockPage() {
               {maySetMinimumProfit(me) && <Link to={MINIMUM_PROFIT.to} hash={MINIMUM_PROFIT.hash}>Set the minimum profit</Link>}
             </div>
           )}
-          {list.first.isPending && (list.first.fetchStatus === 'paused'
-            ? <p className="empty-state" role="status"><Reach>This list is not on this phone yet. It shows when you are online.</Reach></p>
-            : <SkeletonList label="Loading prices and stock" />)}
+          {list.first.isPending && <ListPending paused={list.first.fetchStatus === 'paused'} instead={tooLong ? <Reach>{STOCK_TOO_LONG}</Reach> : undefined}><SkeletonList label="Loading prices and stock" /></ListPending>}
+          <AveragesOfAllShops queryKey={list.wholeKey} shown={cost} />
           <Problem error={list.error} />
           {none && search.term === '' && <EmptyState title="No items yet.">{canUse(me, 'restock') ? 'Buy stock to add items.' : 'Items show here once the owner adds them.'}</EmptyState>}
           {none && search.term !== '' && list.answered && <NoItem term={search.term} onClear={search.clear} />}

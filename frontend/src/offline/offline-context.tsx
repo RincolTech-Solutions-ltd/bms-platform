@@ -19,6 +19,8 @@ import { NothingHere } from './nothing-here';
 import { keepsPriceLists, listToRead, listsFor, savedPriceOf, withKeptPrices, withListChange, type SavedPriceList } from './price-lists';
 import { followReads, nextStep, readAgain } from './read-order';
 import { accessOf, followConnectivity, forgetInMemory, keepReads, keptUnderOlderForm, rereadUnderNewRights, restore, usable, type ReadKeeper } from './read-cache';
+import { answerFromWhole, readInBackground } from './stock-on-phone';
+import { unfilteredKey, wholeShop } from './whole-stock';
 import { deviceStore, scopeOf, type Catalogue, type OfflineStore } from './store';
 import { SyncEngine, browserTabLock, type SyncDeps, type SyncSnapshot } from './sync-engine';
 
@@ -72,6 +74,8 @@ export interface Offline {
   catalogueLoading?: boolean;
   /** True while the figures kept for reading are still being put back from the phone, so a page is not yet said to be not saved (issue #1864). */
   readsLoading?: boolean;
+  /** The stock list is too long to be kept on the phone (issue #1391), so its pages say that it needs the internet. */
+  stockTooLong?: boolean;
   /** The person holds retail.offline.resolve somewhere: the sheet shows other people's refused sales and the clashes. */
   manager: boolean;
   /** The person is an administrator (tenant_admin, the Owner included): they may discard their own refused sale with a second reason. */
@@ -562,6 +566,10 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
     copyAccess.current = access;
   }, [svc, scope, readScope, access, refresh]);
   const reads = useRef<ReadKeeper | null>(null);
+  const [stockTooLong, setStockTooLong] = useState(false);
+  // Issue #1391 (ADR-262): with no internet every stock list is made from the whole one. Before the copy is put back, so a page that is open
+  // already has its rows with it.
+  useEffect(() => (svc && client ? answerFromWhole(client, svc.connectivity, () => profile.current) : undefined), [svc, client, access]);
   // The person and rights whose kept reads have been looked for on the phone, found or not.
   const [readsFor, setReadsFor] = useState<string | null>(null);
   // The rights the kept reads in memory were loaded under, to drop them when the rights change in the session.
@@ -589,25 +597,29 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
     // The keeper of the old rights may still be writing: its copy is read (and thrown away) only once it has finished.
     const before = reads.current;
     // A copy made under other rights is written over only once a ping confirms the server answers (issue #774).
-    const keeper = keepReads(client, svc.store, scope, access, now, undefined, () => svc.connectivity.check());
+    const shop = profile.current && wholeShop(profile.current);
+    const keeper = keepReads(client, svc.store, scope, access, now, undefined, () => svc.connectivity.check(), unfilteredKey(shop ?? null));
     reads.current = keeper;
     void (before?.settled() ?? Promise.resolve())
-      .then(() => svc.store.readCache(scope))
+      .then(() => Promise.all([svc.store.readCache(scope), svc.store.readCache(scope, 'stock')]))
       .then(
-        async (c) => {
+        async ([c, stock]) => {
           if (!live) return;
-          if (c && !usable(c, access)) {
+          if (usable(stock, access)) {
+            keeper.adopt(restore(client, stock, now(), access), stock);
+            setStockTooLong(stock.tooLong === true);
+          }
+          keeper.adopt(restore(client, c, now(), access));
+          // Kept before the app was updated (issue #847): shown, offline too, and written once under the new form.
+          if (keptUnderOlderForm(c, access) && live) await keeper.rekey();
+          if ([c, stock].some((copy) => copy && !usable(copy, access))) {
             // Online the rights are the server's own, so a copy made under others goes, once a ping confirms the server
             // answers (Wi-Fi with no internet says online). Opened offline they come from the profile saved on the phone,
             // which may lag the copy: it is not shown, and not destroyed either.
             // In turn with the keeper's writes, and only while the copy is still the other rights' one: a fresh copy the
             // keeper wrote during a slow ping is never removed.
             if ((await svc.connectivity.check().catch(() => false)) && live) await keeper.dropOther();
-            return;
           }
-          keeper.adopt(restore(client, c, now(), access));
-          // Kept before the app was updated (issue #847): shown, offline too, and written once under the new form.
-          if (keptUnderOlderForm(c, access) && live) await keeper.rekey();
         },
         () => undefined,
       )
@@ -657,6 +669,13 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
     return () => window.clearInterval(id);
   }, [svc, signedIn, engine, refresh]);
 
+  // Issue #1391 (ADR-262): the whole stock list is read after the items copy, so My stock opens with no internet though nobody opened it before.
+  useEffect(() => {
+    const mine = profile.current;
+    if (!svc || !client || !signedIn || !mine) return undefined;
+    return readInBackground(client, mine, svc.connectivity, { everyMs: REFRESH_EVERY_MS, first: () => reading.current, now: () => svc.now().getTime() });
+  }, [svc, client, signedIn, access, userId]);
+
   const manager = (me?.permissions ?? []).includes('retail.offline.resolve');
   const admin = isAdmin(me);
   const name = me?.full_name;
@@ -675,6 +694,7 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
       catalogue,
       catalogueLoading: readScope !== scope,
       readsLoading: client !== undefined && readsFor !== `${scope} ${access}`,
+      stockTooLong,
       refresh,
       refreshLists,
       forget: async () => {
@@ -689,7 +709,7 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
         await svc.store.setLastPerson(svc.host, null);
       },
     };
-  }, [svc, scope, engine, catalogue, readScope, readsFor, access, refresh, refreshLists, manager, admin, userId, name, others, client]);
+  }, [svc, scope, engine, catalogue, readScope, readsFor, access, stockTooLong, refresh, refreshLists, manager, admin, userId, name, others, client]);
 }
 
 /** Asks the browser to keep this site's storage (the outbox) when space runs low; a refusal or no support changes nothing. */

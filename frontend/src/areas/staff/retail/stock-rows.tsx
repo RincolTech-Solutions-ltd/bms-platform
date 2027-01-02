@@ -97,7 +97,7 @@ function useLevel(level: StockLevel, { branchId, includeInactive, includeClosed,
     return new Set([...since].filter(([, when]) => when > at).map(([id]) => id));
   }, [since, at, newest]);
   const answer = useMemo<Level | undefined>(() => ids && { ids, unsure }, [ids, unsure]);
-  return { level: answer, isPending: read.isPending, isError, error: read.error, fetchStatus: read.fetchStatus, refetch };
+  return { level: answer, at, isPending: read.isPending, isError, error: read.error, fetchStatus: read.fetchStatus, refetch };
 }
 
 /** The items low and out at a shop, or over every shop, whatever is searched: the list on screen is then narrowed by them on the phone. */

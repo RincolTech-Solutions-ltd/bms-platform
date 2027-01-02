@@ -37,6 +37,11 @@ export type SettledHow = 'fixed' | 'discarded' | 'left' | 'went';
  */
 export interface Settled { how: SettledHow | 'changing'; at?: number }
 
+/** The kept figures are two records: the daily reads and the reports, and the whole stock list, which is long and seldom changes (issue #1391, ADR-262). */
+export type ReadsPart = 'daily' | 'stock';
+const READS: Record<ReadsPart, string> = { daily: 'reads:', stock: 'stock:' };
+const readsKeys = (scope: string, part?: ReadsPart): string[] => (part ? [part] : (['daily', 'stock'] as const)).map((p) => READS[p] + scope);
+
 export interface OfflineStore {
   outbox(scope: string): Promise<OutboxItem[]>;
   /** Every queued item on this device, whoever made it (to say what other people left waiting on a shared phone). */
@@ -70,9 +75,10 @@ export interface OfflineStore {
   lastPerson(host: string): Promise<string | null>;
   setLastPerson(host: string, userId: string | null): Promise<void>;
   /** The figures last loaded on the screens a shop reads every day, for reading offline (issue #763, read-cache.ts). */
-  readCache(scope: string): Promise<ReadCache | null>;
-  putReadCache(scope: string, cache: ReadCache): Promise<void>;
-  deleteReadCache(scope: string): Promise<void>;
+  readCache(scope: string, part?: ReadsPart): Promise<ReadCache | null>;
+  putReadCache(scope: string, cache: ReadCache, part?: ReadsPart): Promise<void>;
+  /** Both parts go, unless one is named. */
+  deleteReadCache(scope: string, part?: ReadsPart): Promise<void>;
 }
 
 /** The scope of a person on a business: the host names the business (ADR-018), the user id the person. */
@@ -175,9 +181,9 @@ export function memoryStore(): OfflineStore {
     deleteProfile: async (scope) => void kv.delete(`profile:${scope}`),
     lastPerson: async (host) => (kv.get(`last:${host}`) as string | undefined) ?? null,
     setLastPerson: async (host, userId) => void (userId ? kv.set(`last:${host}`, userId) : kv.delete(`last:${host}`)),
-    readCache: async (scope) => copy((kv.get(`reads:${scope}`) as ReadCache | undefined) ?? null),
-    putReadCache: async (scope, c) => void kv.set(`reads:${scope}`, copy(c)),
-    deleteReadCache: async (scope) => void kv.delete(`reads:${scope}`),
+    readCache: async (scope, part = 'daily') => copy((kv.get(READS[part] + scope) as ReadCache | undefined) ?? null),
+    putReadCache: async (scope, c, part = 'daily') => void kv.set(READS[part] + scope, copy(c)),
+    deleteReadCache: async (scope, part) => readsKeys(scope, part).forEach((key) => kv.delete(key)),
   };
 }
 
@@ -317,9 +323,13 @@ export function indexedDbStore(factory: IDBFactory = indexedDB): OfflineStore {
     deleteProfile: (scope) => del(`profile:${scope}`),
     lastPerson: (host) => get<string>(`last:${host}`),
     setLastPerson: (host, userId) => (userId ? put(`last:${host}`, userId) : del(`last:${host}`)),
-    readCache: (scope) => get<ReadCache>(`reads:${scope}`),
-    putReadCache: (scope, c) => put(`reads:${scope}`, c),
-    deleteReadCache: (scope) => del(`reads:${scope}`),
+    readCache: (scope, part = 'daily') => get<ReadCache>(READS[part] + scope),
+    putReadCache: (scope, c, part = 'daily') => put(READS[part] + scope, c),
+    deleteReadCache: async (scope, part) => {
+      const t = await begin('kv', 'readwrite');
+      readsKeys(scope, part).forEach((key) => t.objectStore('kv').delete(key));
+      return done(t, () => undefined);
+    },
   };
 }
 
