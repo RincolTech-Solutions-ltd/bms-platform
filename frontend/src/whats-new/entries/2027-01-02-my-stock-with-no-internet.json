@@ -1,0 +1,6 @@
+{
+  "text": "My stock opens with no internet, for every shop, category and search.",
+  "to": "/staff/retail/stock",
+  "module": "retail",
+  "needs": ["retail.stock.read"]
+}

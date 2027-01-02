@@ -2020,6 +2020,11 @@ profile, refreshed when the app comes online, at sign-in and every 15 minutes (`
   error under it for a read the network dropped, and the Refresh button says only **Offline**. The copy is per business and
   person, only as the server answered, capped, never lending, thrown away when the person's rights or branches change, and goes
   at sign-out.
+- **My stock offline** (issue #1391, ADR-262): My stock and Prices and stock always open with no internet, on every shop, chip and search, also when
+  nobody opened them on the phone: every list is made from one whole list the app reads by itself. One neutral line says what the copy does not hold:
+  "Inactive items show when you are online.", "Totals show when you are online. Here is every item.", "With no internet, a buying price is the average
+  of all your shops." Low and Out have no count until the server gave one; opened with nothing known they say "Which items are low is not on this phone
+  yet. It shows when you are online. Tap All to see every item."
 - **Every other report offline** (issue #1864, ADR-261): each money and stock report and list opens with the figures last seen on the phone for the
   same period and shop. `Gate` draws the line under the title, "Saved at 28 Nov 2026 14:05, you are offline. These are the figures this phone saw
   last." With nothing kept every `Loading` and `SkeletonList` says "There is no internet, and this is not saved on this phone yet. Open it once with

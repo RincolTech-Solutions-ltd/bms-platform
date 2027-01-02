@@ -15,6 +15,8 @@ one notice is about the page's figures, and the field's line is about that one l
 Amended by issue #1603 (27 Dec 2026, ADR-240): the server's own row of an item just changed is kept too, inside a list already kept, which
 keeps the time it was read whole.
 
+Amended by ADR-262 (issue #1391): the whole stock list is read by the app itself and kept in a record of its own, and every stock list is made from it offline.
+
 ## Context
 
 A pilot shop used AppSheet before BMS. With AppSheet, offline, the shop still saw past sales, prices and the figures as of the
