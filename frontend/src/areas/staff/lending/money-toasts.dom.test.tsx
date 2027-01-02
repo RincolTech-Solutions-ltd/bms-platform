@@ -39,6 +39,7 @@ vi.mock('../../../api/lending', async (original) => {
 
 const { FundForm, PayForm } = await import('./investment-actions');
 const { MoneyForm } = await import('./savings-forms');
+const { followApprovalAsks } = await import('../../../api/client');
 const { DisburseForm } = await import('./actions');
 const { DoneToast, doneToasts } = await import('../retail/toast');
 
@@ -53,9 +54,11 @@ const inv: Investment = { id: 'iv-1', account_no: 'IV-000001', currency: 'UGX', 
 const account: SavingsAccount = { id: 'sa-1', account_no: 'SV-000001', currency: 'UGX', balance_minor: 80_000, available_minor: 80_000, status: 'active' };
 const loan: Loan = { id: 'ln-1', loan_no: 'LN-000001', currency: 'UGX', approved_principal_minor: 900_000, status: 'approved' };
 
+let client: QueryClient;
 function screenOf(node: ReactElement) {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } }, mutationCache: doneToasts() });
   return render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } }, mutationCache: doneToasts() })}>
+    <QueryClientProvider client={client}>
       <StaffContext.Provider value={{ me, branch: null }}>{node}</StaffContext.Provider>
       <DoneToast />
     </QueryClientProvider>,
@@ -108,6 +111,17 @@ describe('the lending money forms say it in a toast only when it went through (#
     expect(screen.getByRole('status', { name: 'Recorded' })).toBeTruthy();
   });
 
+  it('a first savings withdrawal that waits brings My requests at once (issue #1877)', async () => {
+    calls.withdraw.mockResolvedValue({ executed: false, outcome: { executed: false, approval_request_id: 'ap-2' } });
+    screenOf(<MoneyForm account={account} kind="withdraw" />);
+    client.setQueryData(['me', 'k'], { ...me, asks_approval: false });
+    followApprovalAsks(client);
+    fireEvent.change(screen.getByLabelText(/^Amount/), { target: { value: '50000' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Review withdrawal/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Confirm withdrawal/ }));
+    await screen.findByText(/^Sent for approval\./);
+    await waitFor(() => expect(client.getQueryState(['me', 'k'])?.isInvalidated).toBe(true));
+  });
   it('a savings withdrawal that waits for a checker raises no success toast', async () => {
     calls.withdraw.mockResolvedValue({ executed: false, outcome: { executed: false, approval_request_id: 'ap-2' } });
     moneyForm('withdraw', '50000');

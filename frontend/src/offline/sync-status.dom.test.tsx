@@ -346,6 +346,12 @@ describe('what the button and the list left out (issue #1766)', () => {
     expect(screen.getByTestId('sync-dot').dataset.state).toBe('online');
   });
 
+  it('keeps the offline dot beside a discarded sale (issue #1877)', async () => {
+    show(await made([item('a', 1, { state: 'discarded' })], { online: false }));
+    expect(screen.getByTestId('sync-dot').dataset.state).toBe('offline');
+    expect(document.querySelector('.sync-gone')).toBeNull();
+  });
+
   it.each([
     ['nobody has decided', async () => [{ id: 'f1', client_sale_id: 'a', status: 'open' as const }], 'No manager has decided yet.'],
     ['it cannot be read', async () => Promise.reject(new Error('Test')), 'This could not be checked. Try again.'],

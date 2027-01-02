@@ -1,3 +1,4 @@
+import type { QueryClient } from '@tanstack/react-query';
 import createClient, { type Middleware } from 'openapi-fetch';
 import { clientBuildHeader, forceUpdate, updater } from '../app/auto-update';
 import { getAccessToken, refreshFailedOffline, refreshSession, SIGN_IN_UNCHECKED, signInPause, signInRefused, signInTaken, subjectOf, tenantHeaders } from '../auth/session';
@@ -429,6 +430,26 @@ export async function listPendingApprovals(branchIds: string[] | undefined, acti
   });
   if (error || !data) throw new Error(problemOf(error).detail ?? 'Could not load approvals');
   return data;
+}
+
+/** Who finds their own requests on My requests: whoever sends something for approval and may not read the approvals (issue #1850). */
+export const showMyRequests = (me: Me): boolean => me.asks_approval === true && !(me.permissions ?? []).includes('core.approvals.read');
+
+type Sent = { approval_id?: unknown; approval_request_id?: unknown };
+
+/**
+ * A save that went for approval while /me said the person asks none (a rule switched on during the visit): /me is read again, so My
+ * requests shows at once and not only after the next start (issue #1877). Returns the end of it.
+ */
+export function followApprovalAsks(client: QueryClient): () => void {
+  return client.getMutationCache().subscribe((event) => {
+    if (event.type !== 'updated' || event.action.type !== 'success') return;
+    // A loan, savings or investment action names it approval_request_id, inside `outcome` where the call says whether it was done.
+    const data = event.action.data as (Sent & { outcome?: Sent | null }) | null | undefined;
+    if (![data?.approval_id, data?.approval_request_id, data?.outcome?.approval_request_id].some((id) => typeof id === 'string')) return;
+    if (client.getQueriesData<Me>({ queryKey: ['me'] }).some(([, me]) => me?.asks_approval === true)) return;
+    void client.invalidateQueries({ queryKey: ['me'] });
+  });
 }
 
 /** The person's own requests that wait now, newest first, in the branches they work at; any member of staff may read their own (issue #1850). */

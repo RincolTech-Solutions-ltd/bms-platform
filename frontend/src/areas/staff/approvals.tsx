@@ -128,7 +128,8 @@ export function Row({ item, id }: { item: Approval; id: string }) {
       }
       if (error) throw error;
     },
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['approvals'] }),
+    // All is read again: the sale, loan or expense it was about changed too, and would still say it waits (issue #1877).
+    onSuccess: () => void queryClient.invalidateQueries(),
     onError: (error) => {
       const problem = problemOf(error);
       if (problem.detail) setMessage(problem.detail);

@@ -25,7 +25,8 @@ function Waiting({ item, id }: { item: Approval; id: string }) {
       const { error } = await api.POST('/api/v1/approvals/{approval_id}/cancel', { params: { path: { approval_id: id } } });
       if (error) throw error;
     },
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['approvals'] }),
+    // All is read again, not only the approvals: a sale opened before would still say it waits (issue #1877).
+    onSuccess: () => void queryClient.invalidateQueries(),
     onError: (error) => {
       const said = problemOf(error).detail;
       if (said) setMessage(said);
@@ -33,6 +34,7 @@ function Waiting({ item, id }: { item: Approval; id: string }) {
       void listMyApprovals().then((now) => {
         const waits = (now.items ?? []).some((i) => i.id === id);
         setOver(!waits);
+        if (!waits) void queryClient.invalidateQueries();
         if (!said) setMessage(waits ? 'No answer came back and this request still waits, so it is not known yet whether it was cancelled. Wait a moment, then try again.' : 'This request no longer waits.');
       }, () => { if (!said) setMessage('No answer came back, so it is not known whether this was cancelled. Open My requests again to see it.'); });
     },
@@ -67,7 +69,7 @@ export function MyRequests() {
       <div data-tour="my-requests-list">
         {mine.isPending && <SkeletonList label="Loading your requests" />}
         {mine.isError && <p role="alert" className="alert alert-danger">Could not load your requests.</p>}
-        {mine.data && items.length === 0 && (closed.data?.items ?? []).length === 0 && (
+        {mine.data && items.length === 0 && !closed.isPending && (closed.data?.items ?? []).length === 0 && (
           <EmptyState title="Nothing waiting.">What you send for approval is here until it is approved or refused.</EmptyState>
         )}
         {items.length > 0 && (

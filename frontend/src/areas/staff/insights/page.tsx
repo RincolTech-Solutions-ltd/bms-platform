@@ -649,7 +649,8 @@ export function DrillTable({ table }: { table: InsightsTable }) {
       heads={[who?.c.label ?? '', main?.c.label ?? '']}
       rows={(table.rows ?? []).map((row, i) => ({
         key: i,
-        title: who ? row[who.j] : '',
+        // A first column of dates reads as the table shows it, never as the raw day (issue #1877).
+        title: who ? (who.c.kind === 'date' ? showDate(row[who.j] ?? '') : row[who.j]) : '',
         amount: main ? shown(row, main) : undefined,
         // The name is the line that opens the row, so where it is a link the way there stands among the parts.
         parts: drawn.filter((d) => d !== main && (d !== who || typeof shown(row, d) !== 'string')).map((d): [string, ReactNode] => [d.c.label ?? '', shown(row, d)]),

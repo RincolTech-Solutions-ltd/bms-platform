@@ -108,10 +108,16 @@ export function StatementView({ detail, canMark }: { detail: PaymentStatementDet
   const asked = (r: Row) => r.outside_awaiting_confirmation || marked.has(r.row_no ?? -1);
   const feeWords = (r: Row) => `${money(r.fee_minor, s?.currency)} (${FEE_WORDS[r.fee_status ?? ''] ?? r.fee_status})`;
   /** What was said of a line, and the way to say it is not ours: in the Result cell, or under the row on a phone, never in both. */
-  const answer = (r: Row) => (
+  // What was said stays in the table on a phone too, for paper (issue #1877); the button and its form are for the screen only.
+  const said = (r: Row) => (
     <>
       {r.reviewed_outside && <span className="badge"> Outside this system (confirmed)</span>}
       {!r.reviewed_outside && asked(r) && <span className="badge"> Marked outside this system: waiting for a second person to confirm</span>}
+    </>
+  );
+  const answer = (r: Row) => (
+    <>
+      {said(r)}
       {canMark && r.match_status === 'unmatched' && !r.reviewed_outside && !asked(r) && (
         marking === r.row_no ? (
           <form
@@ -165,7 +171,7 @@ export function StatementView({ detail, canMark }: { detail: PaymentStatementDet
                 <td>{r.confirmation_code ?? r.order_tracking_id}</td>
                 <td className="num"><Amounts>{money(r.amount_minor, s?.currency)}</Amounts></td>
                 <td className="num"><Amounts>{feeWords(r)}</Amounts></td>
-                <td>{MATCH_WORDS[r.match_status ?? ''] ?? r.match_status}{!phone && answer(r)}</td>
+                <td>{MATCH_WORDS[r.match_status ?? ''] ?? r.match_status}{phone ? said(r) : answer(r)}</td>
               </tr>
             ))}
           </tbody>

@@ -89,6 +89,24 @@ describe('what a person does in a report on a phone', () => {
     expect(screen.getByLabelText('What is it').closest('.phone-rows')).toBeTruthy();
     expect(page.querySelectorAll('form').length).toBe(1);
   });
+
+  it('a lending table led by its days has the day in words on each row, as its table (issue #1877)', async () => {
+    phone(true);
+    const { DrillTable } = await import('./insights/page');
+    const page = await show(<DrillTable table={{ title: 'Test repayments', currency: 'UGX', columns: [{ key: 'paid_on', label: 'Day', kind: 'date' }, { key: 'amount_minor', label: 'Paid', kind: 'money' }], rows: [['2026-12-01', '500000']] } as never} />);
+    const title = said(page.querySelector('.phone-row-title'));
+    expect(title).not.toContain('2026-12-01');
+    expect(title).toBe(said(page.querySelector('tbody td')));
+  });
+
+  it.each(['count', 'reconciliation'])('printed from a phone, the %s table keeps every line it has on a computer, without its buttons (issue #1877)', async (key) => {
+    const lines = (page: HTMLElement) => [...page.querySelectorAll('.table-wrap tr')].map((tr) => said(tr).replace(/Not ours|Yes, .* is right/g, '').trim());
+    phone(false);
+    const wide = lines(await show(reports[key] as ReactElement));
+    cleanup();
+    phone(true);
+    expect(lines(await show(reports[key] as ReactElement))).toEqual(wide);
+  });
 });
 
 describe('the figures of a record are never one run-on sentence', () => {

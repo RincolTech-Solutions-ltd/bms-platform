@@ -116,6 +116,17 @@ describe('slow movers section', () => {
     expect(screen.queryByRole('link', { name: /^Move/ })).toBeNull();
   });
 
+  it('on a phone names the shop in a row only when the list has more than one (issue #1877)', () => {
+    vi.stubGlobal('matchMedia', (media: string) => ({ matches: media === '(max-width: 719px)', media, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    const rowNote = () => document.querySelector('.phone-rows .phone-row-note')?.textContent ?? '';
+    show(<SlowMoversSection data={{ ...plain, items: [plain.items![1]!] }} nameOf={nameOf} />);
+    expect(rowNote()).not.toContain('Test Branch B');
+    cleanup();
+    show(<SlowMoversSection data={plain} nameOf={nameOf} />);
+    expect(rowNote()).toContain('Test Branch A');
+    vi.unstubAllGlobals();
+  });
+
   it('says so when nothing is slow, and names the 90 day minimum when one is set', () => {
     show(<SlowMoversSection data={{ days: 90, slow_months: 6, min_sold: 5, items: [], total: 0 }} nameOf={nameOf} />);
     expect(screen.getByText(/No slow movers/)).toBeTruthy();

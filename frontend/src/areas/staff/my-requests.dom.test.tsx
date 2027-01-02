@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MutationObserver, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Outlet, RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,6 +15,7 @@ import { staffMenu } from './menu';
 
 let mine: Approval[] = [];
 let closed: Approval[] = [];
+let closedLater: Promise<never> | null = null;
 const queue = vi.fn();
 const one = vi.fn();
 const sent = vi.fn();
@@ -25,12 +26,13 @@ vi.mock('../../api/client', async (original) => ({
   listPendingApprovals: (...args: unknown[]) => queue(...args),
   getApproval: (...args: unknown[]) => one(...args),
   listMyApprovals: async () => ({ items: mine }),
-  listClosedApprovals: async () => ({ items: closed }),
+  listClosedApprovals: async () => closedLater ?? { items: closed },
 }));
 
 const { Approvals } = await import('./approvals');
 const { MyRequests } = await import('./my-requests');
 const { SaleWaits, VoidSaleAction } = await import('./retail/sale-actions');
+const { MoreForSale } = await import('./retail/sales');
 const { ExpensesScreen } = await import('./retail/expenses');
 const { WaitingForApproval } = await import('./retail/ui');
 
@@ -40,7 +42,7 @@ const shop = seller.branches?.[0]?.id ?? '';
 const fare: Approval = { id: 'w1', action_type: 'retail_expense', status: 'pending', branch_id: shop, can_cancel: true, can_decide: false, currency: 'UGX', amount_minor: 45_000, requested_at: '2026-12-31T10:00:00Z' };
 const sale: Approval = { ...fare, id: 'w2', action_type: 'retail_sale_void', amount_minor: 90_000 };
 
-function open(at: string, node = <Approvals />, me: Me = seller) {
+function open(at: string, node = <Approvals />, me: Me = seller, client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   window.history.replaceState(null, '', at);
   const root = createRootRoute({ component: () => <StaffContext.Provider value={{ me, branch: shop }}><Outlet /></StaffContext.Provider> });
   const router = createRouter({
@@ -51,7 +53,7 @@ function open(at: string, node = <Approvals />, me: Me = seller) {
     history: createMemoryHistory({ initialEntries: [at] }),
   });
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>,
+    <QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>,
   );
   return router;
 }
@@ -60,6 +62,7 @@ beforeEach(() => { mine = [sale, fare]; });
 afterEach(() => {
   cleanup();
   closed = [];
+  closedLater = null;
   for (const f of [queue, one, sent]) f.mockReset();
   window.history.replaceState(null, '', '/');
 });
@@ -83,6 +86,13 @@ describe('My requests', () => {
     open('/staff/my-requests');
     expect(await screen.findByText(/^Nothing waiting\./)).toBeTruthy();
   });
+  it('says nothing waits only once the closed ones are read too (issue #1877)', async () => {
+    mine = [];
+    closedLater = new Promise<never>(() => {});
+    open('/staff/my-requests');
+    await waitFor(() => expect(screen.queryByText('Loading your requests')).toBeNull());
+    expect(screen.queryByText(/^Nothing waiting\./)).toBeNull();
+  });
   it('is where Approvals leads whoever may not read them, to the same request', async () => {
     const router = open('/staff/approvals#approval-w1');
     await waitFor(() => expect(router.state.location.pathname).toBe('/staff/my-requests'));
@@ -102,6 +112,15 @@ describe('cancelling one\'s own request', () => {
     await press();
     expect(await screen.findByText(/^Nothing waiting\./)).toBeTruthy();
     expect(sent).toHaveBeenCalledWith('/api/v1/approvals/{approval_id}/cancel', { params: { path: { approval_id: 'w1' } } });
+  });
+  it('reads again the sale it was about, not only the approvals (issue #1877)', async () => {
+    sent.mockImplementation(async () => { mine = []; return {}; });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(['retail', 'sale', 's1'], { id: 's1' });
+    mine = [fare];
+    open('/staff/my-requests', undefined, seller, client);
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel my request' }));
+    await waitFor(() => expect(client.getQueryState(['retail', 'sale', 's1'])?.isInvalidated).toBe(true));
   });
   it('says that the approval came first, and offers it no more', async () => {
     const first = 'This request was approved before you cancelled it, so it was not cancelled.';
@@ -131,6 +150,23 @@ describe('the ways to My requests', () => {
     expect(entry({ ...seller, permissions: [...permissions, 'core.approvals.read'] })).toEqual(['Approvals']);
     expect(featuresFor(seller, { sells: true }).some((f) => f.to === '/staff/my-requests')).toBe(true);
   });
+  it('comes into the menu as soon as a first request is sent, not at the next start (issue #1877)', async () => {
+    const { followApprovalAsks } = await import('../../api/client');
+    const client = new QueryClient();
+    client.setQueryData(['me', 'k'], { ...seller, asks_approval: false });
+    followApprovalAsks(client);
+    await new MutationObserver(client, { mutationFn: async () => ({ id: 'e1' }) }).mutate();
+    expect(client.getQueryState(['me', 'k'])?.isInvalidated).toBe(false);
+    await new MutationObserver(client, { mutationFn: async () => ({ executed: true, outcome: { executed: true } }) }).mutate();
+    expect(client.getQueryState(['me', 'k'])?.isInvalidated).toBe(false);
+    // A shop's answer, a savings or investment answer, and a loan's, which wraps it.
+    for (const sent of [{ executed: false, approval_id: 'w9' }, { executed: false, approval_request_id: 'w9' }, { executed: false, outcome: { approval_request_id: 'w9' } }]) {
+      client.setQueryData(['me', 'k'], { ...seller, asks_approval: false });
+      expect(client.getQueryState(['me', 'k'])?.isInvalidated).toBe(false);
+      await new MutationObserver(client, { mutationFn: async (): Promise<unknown> => sent }).mutate();
+      expect(client.getQueryState(['me', 'k'])?.isInvalidated, JSON.stringify(sent)).toBe(true);
+    }
+  });
   it('is what the sentence after sending opens, at that request', async () => {
     open('/staff/approvals', <WaitingForApproval what="The expense is not in the cash book yet." see="w1" />);
     expect((await screen.findByRole('link', { name: 'See it, or cancel it, on My requests' })).getAttribute('href')).toBe('/staff/my-requests#approval-w1');
@@ -158,6 +194,19 @@ describe('the record says that it waits', () => {
     open('/staff/approvals', <VoidSaleAction sale={sold(true)} />, allowed('retail.sale.void'));
     expect(await screen.findByText('Deleting this sale waits for approval.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Delete this sale' })).toBeNull();
+  });
+  it('and Return goods and Write off are not offered while one of them waits (issue #1877)', async () => {
+    const both = { ...allowed('retail.sale.return'), module_capabilities: { ...seller.module_capabilities, retail: ['returns'] } } as Me;
+    const may = { ...both, permissions: [...(both.permissions ?? []), 'retail.credit.write_off'], permission_scopes: { ...both.permission_scopes, 'retail.credit.write_off': { all_branches: true, branch_ids: [] } } } as Me;
+    const owing = (waiting: Sale['waiting']) => ({ id: 's2', status: 'completed', payment_method: 'credit', branch_id: shop, total_minor: 80_000, paid_minor: 0, balance_minor: 80_000, waiting }) as Sale;
+    open('/staff/approvals', <MoreForSale sale={owing([])} />, may);
+    expect(await screen.findByText('Return goods')).toBeTruthy();
+    expect(screen.getByText('Write off the debt')).toBeTruthy();
+    cleanup();
+    open('/staff/approvals', <><p>The sale</p><MoreForSale sale={owing([{ approval_id: 'w5', action_type: 'retail_sale_return', may_cancel: true }, { approval_id: 'w6', action_type: 'retail_sale_write_off', may_cancel: true }])} /></>, may);
+    expect(await screen.findByText('The sale')).toBeTruthy();
+    expect(screen.queryByText('Return goods')).toBeNull();
+    expect(screen.queryByText('Write off the debt')).toBeNull();
   });
   it('on Expenses, the person\'s own of this shop', async () => {
     mine = [sale, fare, { ...fare, id: 'w3', branch_id: 'another-shop' }];

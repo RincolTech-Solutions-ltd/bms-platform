@@ -1,4 +1,4 @@
-import type { Me } from '../api/client';
+import { showMyRequests, type Me } from '../api/client';
 import type { Tour } from './model';
 
 // Page tours for lending savings and investments, and the remaining staff pages (issue #337): savings, a member's savings,
@@ -636,7 +636,7 @@ export const approvalsPage: Tour = {
 export const myRequestsPage: Tour = {
   id: 'page-my-requests',
   version: 1,
-  audience: (me) => me.asks_approval === true && !held(me, APPROVALS_READ),
+  audience: showMyRequests,
   autoStart: false,
   page: '/staff/my-requests',
   steps: [

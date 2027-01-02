@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { Me } from '../../api/client';
+import { showMyRequests, type Me } from '../../api/client';
 import { NewBadge } from '../../app/ui/NewBadge';
 import { icons } from '../../components/icons';
 import type { MenuGroup, MenuLink, MenuSection } from '../../components/side-menu';
@@ -89,7 +89,7 @@ export function staffMenu(me: Me, { sells, counts = {}, ask = false, agency = fa
         shopRow(me, 'orders', ['orders'], { count: count(counts.orders) }),
         permissions.includes('core.approvals.read') && { to: '/staff/approvals', label: 'Approvals', icon: icons.approve, tour: 'nav-approvals' },
         // Issue #1850: whoever sends something for approval and may not read the approvals finds their own requests here.
-        !permissions.includes('core.approvals.read') && me.asks_approval === true && { to: '/staff/my-requests', label: 'My requests', icon: icons.inbox, hint: 'What you sent for approval' },
+        showMyRequests(me) && { to: '/staff/my-requests', label: 'My requests', icon: icons.inbox, hint: 'What you sent for approval' },
       ],
     },
     {

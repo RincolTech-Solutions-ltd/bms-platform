@@ -14,6 +14,7 @@ import { SettingBox } from '../../../app/ui/SettingRow';
 import { showDate } from './maths';
 import { Amounts } from '../../../components/Amounts';
 import { WideTable } from '../../../app/ui/PhoneRows';
+import { useIsPhone } from '../../../components/side-menu';
 
 // Slow movers on Stock health (issue #414): items that do sell, but so slowly that the stock lasts more than the
 // business's number of months (or sold fewer than its minimum in 90 days). Separate from dead stock, which did not sell
@@ -58,6 +59,9 @@ export function SlowMoversSection({ data, nameOf }: { data: SlowMovers | undefin
   const items = data?.items ?? [];
   const withCost = items.some((i) => i.value_at_cost_minor !== undefined);
   const rule = (data?.min_sold ?? 0) > 0 ? `, or fewer than ${data?.min_sold} sold in 90 days` : '';
+  // On a phone with one shop on screen the bar names it, so no row repeats it, as the other parts of Stock health (issue #1877).
+  const phone = useIsPhone();
+  const several = !phone || new Set(items.map((r) => r.branch_id)).size > 1;
   return (
     <Section
       title={`Slow movers: more than ${months} months of stock`}
@@ -70,7 +74,7 @@ export function SlowMoversSection({ data, nameOf }: { data: SlowMovers | undefin
             title: <ToStock item={r.product_id} branch={r.branch_id}>{r.description}</ToStock>,
             note: (
               <>
-                {r.code}, <ToStock branch={r.branch_id}>{nameOf(r.branch_id)}</ToStock>
+                {r.code}{several && <>, <ToStock branch={r.branch_id}>{nameOf(r.branch_id)}</ToStock></>}
                 <span className="rt-line">{qtyWords(r.qty_on_hand ?? '0', r.unit)} in stock, last sold {showDate(r.last_sold_on)}</span>
                 {r.value_at_cost_minor !== undefined && <span className="rt-line">Money tied up <Amounts>{money(r.value_at_cost_minor)}</Amounts></span>}
               </>

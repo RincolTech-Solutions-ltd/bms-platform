@@ -76,7 +76,7 @@ export function wideReports(shop: string, other: string): Record<string, ReactEl
     ),
     ageing: <CustomerAgeingView accounts data={{ as_of: today, totals: { owed_minor: BIG, not_due_minor: BIG }, customer_count: 3, customers: buyers } as never} />,
     reconciliation: (
-      <PaymentStatementView canMark detail={{ rows_truncated: false, statement: { id: 'ps1', file_name: 'test-statement-of-the-month.csv', row_count: 3, matched_count: 1, different_count: 1, unmatched_count: 1, fees_posted_minor: BIG, currency: 'UGX', period_from: back(29), period_to: today }, rows: ROWS.map((i) => ({ row_no: i + 1, confirmation_code: `TESTCODE${i}ABCDEFGHJK`, amount_minor: amount(i, 1), fee_minor: amount(i, 2), fee_status: ['posted', 'none', 'none'][i], match_status: ['matched', 'different', 'unmatched'][i] })) } as never} />
+      <PaymentStatementView canMark detail={{ rows_truncated: false, statement: { id: 'ps1', file_name: 'test-statement-of-the-month.csv', row_count: 3, matched_count: 1, different_count: 1, unmatched_count: 1, fees_posted_minor: BIG, currency: 'UGX', period_from: back(29), period_to: today }, rows: ROWS.map((i) => ({ row_no: i + 1, confirmation_code: `TESTCODE${i}ABCDEFGHJK`, amount_minor: amount(i, 1), fee_minor: amount(i, 2), fee_status: ['posted', 'none', 'none'][i], match_status: ['matched', 'different', 'unmatched'][i], reviewed_outside: i === 1 })) } as never} />
     ),
     'old-loan': (
       <ExistingLoanView loan={{ currency: 'UGX', warnings: [], schedule: ROWS.map((i) => ({ no: i + 1, due_date: back(60 - i * 30), principal_due_minor: amount(i, 1), interest_due_minor: amount(i, 2), paid_minor: amount(i, 3), unpaid_minor: amount(i, 4), status: ['paid', 'partially_paid', 'pending'][i] })) } as never} />

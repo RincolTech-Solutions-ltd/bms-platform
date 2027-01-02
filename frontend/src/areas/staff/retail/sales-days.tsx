@@ -29,6 +29,9 @@ import { Problem, money, useIsPhone } from './ui';
 /** The sales of the newest day shown before it opens: enough for a quiet day whole, and the earlier days still near. */
 const FIRST_SALES = 10;
 
+/** Sales paid in cash leave out what the Cash book line "Cash sales and payments" also counts, so the list says so (issue #1877). */
+export const CASH_SALES_NOTE = 'Payments on credit sales and delivery fees taken in cash are not in this list, so it can differ from the Cash book.';
+
 const amountOf = (g: SalesSummaryGroup, view: ReportView): number | undefined => (view === 'profit' ? g.profit_minor : (g.total_minor ?? 0));
 const shown = (minor: number | undefined) => (minor === undefined ? undefined : money(minor));
 const sold = (g: SalesSummaryGroup) => (g.sales_count ?? 0) > 0;
@@ -206,6 +209,7 @@ export function SalesDays({ from, to, picked, day, onDay, method, onMethod, shop
       {exporting}
       {/* Nothing to choose when the read failed, or when nothing was sold: a way of paying already chosen stays, to be taken off. */}
       {!(wait && methods.query.isError) && (method !== '' || wait || ways.length > 0) && <CountChips label="How it was paid" tour="sales-paid" chips={chips} value={method} onChange={onMethod} />}
+      {method === 'cash' && <p className="hint" data-testid="sales-cash-note">{CASH_SALES_NOTE}</p>}
       {phone && split}
       <PageColumns label="These sales in short" facts={facts || <></>}>
         <div data-tour="sales-groups" className="sales-list">{list}</div>

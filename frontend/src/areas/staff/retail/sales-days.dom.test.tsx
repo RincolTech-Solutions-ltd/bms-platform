@@ -118,6 +118,14 @@ describe('All sales day by day (issue #1509)', () => {
     expect(chips.getAllByRole('radio').map((b) => b.textContent)).toEqual(['All 7', 'Cash 4', 'MoMo 2', 'Credit 1']);
   });
 
+  it('says under Cash what the Cash book line counts and this list does not (issue #1877)', async () => {
+    show();
+    const chips = within(await screen.findByRole('radiogroup', { name: 'How it was paid' }));
+    expect(screen.queryByTestId('sales-cash-note')).toBeNull();
+    fireEvent.click(await chips.findByRole('radio', { name: /^Cash/ }));
+    expect((await screen.findByTestId('sales-cash-note')).textContent).toContain('Payments on credit sales and delivery fees taken in cash are not in this list');
+  });
+
   it('shows a long day as its newest ten and a row that opens the rest, never a part read as the day\'s total', async () => {
     listSales.mockImplementation(async () => ({ items: Array.from({ length: 14 }, (_, i) => sale(i + 1)), next_cursor: 'more' }));
     summary.mockImplementation(async (q) => ({ ...(await answer(q)), items: q.level === 'day' ? [group(today, 40, 900_000), group(yesterday, 2, 30_000)] : (LEVELS[q.level] ?? []) }));

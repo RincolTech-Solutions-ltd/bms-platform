@@ -41,7 +41,7 @@ import { useLinkedShop } from './cash-ui';
 import { keep, readKept } from './remembered';
 import { METHODS, methodLabel, saleState } from './sale-words';
 import { More, useSales } from './sales-data';
-import { SalesDays } from './sales-days';
+import { CASH_SALES_NOTE, SalesDays } from './sales-days';
 import { usualDays } from './sales-days-state';
 import { GroupBy } from './sales-group-by';
 import { AmountGroups } from './sales-amount-groups';
@@ -82,6 +82,7 @@ export function ReturnGoodsButton({ sale, lineId, small = false }: { sale: Sale;
   const me = useContext(StaffContext)?.me;
   const offline = useReportOffline();
   if (!me || offline || sale.status !== 'completed' || !sale.id || !canUse(me, 'returns') || !holdsAt(me, SALE_RETURN, sale.branch_id)) return null;
+  if ((sale.waiting ?? []).some((w) => w.action_type === 'retail_sale_return')) return null;
   const line = sale.lines?.find((l) => l.id === lineId);
   return (
     <Link
@@ -252,14 +253,16 @@ export function SaleDetail({ sale, today, branchName, titled = false, children }
 }
 
 /** What is done with a sale now and then, each one tap away (issue #1509). A row shows only to whoever may do what is in it. */
-function MoreForSale({ sale, branchName }: { sale: Sale; branchName?: string }) {
+export function MoreForSale({ sale, branchName }: { sale: Sale; branchName?: string }) {
   const { me } = useStaff();
   const at = sale.branch_id;
   const done = sale.status === 'completed';
-  const returns = done && canUse(me, 'returns') && holdsAt(me, SALE_RETURN, at);
+  // One already asked for and waiting is said at the top (SaleWaits) and not offered again, since the server refuses it (issue #1877).
+  const waits = (type: string) => (sale.waiting ?? []).some((w) => w.action_type === type);
+  const returns = done && !waits('retail_sale_return') && canUse(me, 'returns') && holdsAt(me, SALE_RETURN, at);
   const documents = canIssueDocuments(me) && holdsAt(me, DOCUMENT_ISSUE, at);
   const change = done && holdsAt(me, SALE_VOID, at);
-  const writeOff = canWriteOff(sale) && holdsAt(me, CREDIT_WRITE_OFF, at);
+  const writeOff = canWriteOff(sale) && !waits('retail_sale_write_off') && holdsAt(me, CREDIT_WRITE_OFF, at);
   if (!returns && !documents && !change && !writeOff) return null;
   return (
     <FoldedRows label="More for this sale">
@@ -912,6 +915,7 @@ export function AllSales() {
             <option value="">Any way</option>
             {METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
           </select>
+          {method === 'cash' && <Hint>{CASH_SALES_NOTE}</Hint>}
         </>
       )}
       {!allItems && <SearchBox id="sales-item-search" label="Item (start of a word in its name, or its code)" search={itemBox} fetching={products.isPlaceholderData || products.isFetching} count={itemSearch !== '' && products.data ? products.data.length : undefined} />}

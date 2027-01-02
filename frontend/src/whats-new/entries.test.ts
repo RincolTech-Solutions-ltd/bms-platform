@@ -6,7 +6,7 @@ import { mockMe } from '../api/retail-mock';
 import { offendingWords } from '../app/glossary';
 import { router } from '../app/router';
 import { SCREENS } from '../areas/staff/retail/permissions';
-import { ENTRIES, forPerson, LIST_MOST, NEWS_DAYS, newsFor, type EntryFile, type NewEntry } from './entries';
+import { ENTRIES, forPerson, LIST_MOST, NEWS_DAYS, newsFor, SCREEN_RULES, type EntryFile, type NewEntry } from './entries';
 
 // Issue #1623 (ADR-244): every file in ./entries is one plain sentence about something a person can see or do, says who sees it and leads
 // to a screen that is there; and each person gets only what is theirs. The names of clients are looked for by src/app/client-names.test.ts,
@@ -39,7 +39,7 @@ export function faults(name: string, entry: EntryFile): string[] {
   const rest = screens().reduce((left, screen) => left.split(screen).join(' '), text).replace(/^\s*[A-Z]/, '');
   if (/[A-Z]/.test(rest)) found.push(`capitals only for the names of screens, never of a person or a shop: ${rest.match(/[A-Z]\w*/)?.[0]}`);
   if (entry.to !== undefined && (entry.to.includes('$') || !(entry.to in router.routesByPath) || !entry.to.startsWith('/staff'))) found.push(`there is no screen ${entry.to}`);
-  const shop = SCREENS.some((s) => s.path === entry.to);
+  const shop = SCREENS.some((s) => s.path === entry.to) || (entry.to ?? '') in SCREEN_RULES;
   const said = shop || entry.module !== undefined || (entry.needs ?? []).length > 0 || (entry.needs_any ?? []).length > 0;
   if (said === (entry.everyone === true)) found.push('say who sees it: module, capability, needs or needs_any; or "everyone": true, and then none of them');
   if (entry.capability !== undefined && entry.module === undefined) found.push('a capability is of a module: say which');
@@ -105,6 +105,14 @@ describe('who sees a change', () => {
     const lender = { ...admin, modules: ['lending'], module_capabilities: {}, permissions: ['lending.members.read', 'lending.loans.read', 'lending.repayments.create'] } as unknown as Me;
     expect(ENTRIES.filter((e) => forPerson(e, lender)).map((e) => e.module ?? 'all')).not.toContain('retail');
     expect(ENTRIES.filter((e) => forPerson(e, admin)).map((e) => e.module ?? 'all')).not.toContain('lending');
+  });
+
+  it('My requests reaches whoever the menu shows it to, a lender too (issue #1877)', () => {
+    const mine = ENTRIES.find((e) => e.to === '/staff/my-requests');
+    const lender = { ...admin, modules: ['lending'], module_capabilities: {}, permissions: ['lending.loans.read'], asks_approval: true } as unknown as Me;
+    expect(mine && forPerson(mine, lender)).toBe(true);
+    expect(mine && forPerson(mine, { ...lender, asks_approval: false })).toBe(false);
+    expect(mine && forPerson(mine, { ...lender, permissions: ['lending.loans.read', 'core.approvals.read'] })).toBe(false);
   });
 });
 

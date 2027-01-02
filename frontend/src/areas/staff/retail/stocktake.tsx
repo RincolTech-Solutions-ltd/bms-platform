@@ -179,7 +179,8 @@ export function StocktakeReview({ stocktake, onCommit, busy, units, packs, saveL
                     <td className="num">{showQty(l.counted_qty ?? '0')}</td>
                     <td className="num">{difference(l)}</td>
                   </tr>
-                  {asked.includes(id) && !phone && <tr className="count-drop-row row-detail"><td colSpan={4}>{drop(l, id)}</td></tr>}
+                  {/* On a phone the table is for paper only (issue #1877): the words of the question, with no box to tick. */}
+                  {asked.includes(id) && <tr className="count-drop-row row-detail"><td colSpan={4}>{phone ? dropWords(l, units?.get(id), packs?.get(id)) : drop(l, id)}</td></tr>}
                 </Fragment>
               );
             })}

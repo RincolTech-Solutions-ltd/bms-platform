@@ -1,4 +1,4 @@
-import type { Me } from '../api/client';
+import { showMyRequests, type Me } from '../api/client';
 import { businessToday, daysBefore } from '../api/business-day';
 import { canUse, SCREENS, showRetail } from '../areas/staff/retail/permissions';
 import { capabilityEnabled, stepVisible, type Module } from '../tour/model';
@@ -47,8 +47,13 @@ export const ENTRIES: readonly NewEntry[] = Object.entries(FILES)
   })
   .sort(newestFirst);
 
+/** A screen outside the shop that the menu offers by its own rule: an entry about it goes to whoever the menu shows it to (issue #1877). */
+export const SCREEN_RULES: Record<string, (me: Me) => boolean> = { '/staff/my-requests': showMyRequests };
+
 /** Whether the change is for this person: the business has it, and the person may do it and open its screen. */
 export function forPerson(entry: EntryFile, me: Me): boolean {
+  const rule = SCREEN_RULES[entry.to ?? ''];
+  if (rule && !rule(me)) return false;
   if (!stepVisible({ id: '', title: '', body: '', module: entry.module, needs: entry.needs, needsAny: entry.needs_any }, me)) return false;
   if (entry.capability && !(entry.module && capabilityEnabled(me, { module: entry.module, key: entry.capability }))) return false;
   const screen = SCREENS.find((s) => s.path === entry.to);
