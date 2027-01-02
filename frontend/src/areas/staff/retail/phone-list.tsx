@@ -183,12 +183,14 @@ export function ListFoot({ children }: { children: ReactNode }) {
 }
 
 const NOT_ON_PHONE = 'This list is not on this phone yet. It shows when you are online.';
+/** More items than a phone keeps (issue #1391, ADR-262). */
+export const STOCK_TOO_LONG = 'Your list of items is too long to keep on this phone. It shows when you are online.';
 
 /**
  * A list whose first answer has not come: loading, or offline (`paused`) with nothing kept, which never ends by itself. A read that dropped
  * as the phone went offline, or that waits for another one, is not paused and will not end either (issues #1391 and #1597).
  */
-export function ListPending({ paused, children = <Loading /> }: { paused: boolean; children?: ReactNode }) {
+export function ListPending({ paused, instead, children = <Loading /> }: { paused: boolean; /** Said with no internet in place of the usual line. */ instead?: ReactNode; children?: ReactNode }) {
   const online = useOnline();
-  return paused || !online ? <p className="empty-state" role="status"><Reach>{NOT_ON_PHONE}</Reach></p> : <>{children}</>;
+  return paused || !online ? <p className="empty-state" role="status">{instead ?? <Reach>{NOT_ON_PHONE}</Reach>}</p> : <>{children}</>;
 }

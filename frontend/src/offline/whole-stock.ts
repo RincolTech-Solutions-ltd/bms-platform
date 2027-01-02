@@ -1,0 +1,130 @@
+import type { Me } from '../api/client';
+import type { AllBranchesStock, StockRow } from '../api/retail';
+import { filterItems } from '../app/ui/itemFilter';
+import { milliOf, qtyString } from '../areas/staff/retail/maths';
+import { capabilityOn } from '../areas/staff/retail/permissions';
+import { answerable, byItem, rowsOf, sameQty, type Row, type StockAsk, type Whole } from './stock-lists';
+
+// One whole stock list is what every stock list is made from with no internet (issue #1391, ADR-262). It is the list of My stock on All
+// shops with no filter: each item with its quantity in every shop this person may read, its category and its prices. A person with one
+// shop has that shop's list. Only what the list holds is said: an inactive item, a closed shop, and which items are low or out are not in it.
+// This file holds the rules, with no cache and no clock; stock-on-phone.ts reads the list, keeps it right and answers from it.
+
+/** The shop of the whole list of this person (null: every shop), or undefined for a person who may not read stock. */
+export function wholeShop(me: Pick<Me, 'permissions' | 'permission_scopes' | 'branches'>): string | null | undefined {
+  if (!(me.permissions ?? []).includes('retail.stock.read')) return undefined;
+  const [one, ...others] = me.branches ?? [];
+  return one?.id && others.length === 0 ? one.id : null;
+}
+
+export const rowOf = (whole: Whole, id: string): StockRow | undefined => byItem(whole).get(id);
+
+/** Who reads, for the two things a shop's own list says by the owner's choice: the other shops' quantities, and which shops keep goods. */
+export type Reader = Pick<Me, 'module_capabilities' | 'branches'>;
+
+/** The rows of one shop out of the list of every shop, made once for each list, so a search does not fold every name again. */
+const SHOPS = new WeakMap<AllBranchesStock, Map<string, StockRow[]>>();
+function shopRows(whole: AllBranchesStock, branchId: string, me: Reader): StockRow[] | undefined {
+  if (!whole.branches.some((b) => b.id === branchId)) return undefined;
+  // Issue #807: every shop's quantity under an item, this shop first, unless the owner keeps other shops' stock to themselves.
+  const listed = capabilityOn(me, 'retail', 'own_shop_stock_only') ? [] : whole.branches
+    .filter((b) => !b.closed && (b.id === branchId || me.branches?.find((own) => own.id === b.id)?.stocks_goods !== false))
+    .sort((x, y) => Number(y.id === branchId) - Number(x.id === branchId));
+  const made = SHOPS.get(whole) ?? new Map<string, StockRow[]>();
+  SHOPS.set(whole, made);
+  const under = `${branchId} ${listed.map((b) => b.id).join()}`;
+  let rows = made.get(under);
+  if (!rows) {
+    rows = whole.items.map(({ balances = [], total_qty: _total, negative: _negative, ...item }) => {
+      const of = (id: string | undefined) => balances.find((b) => b.branch_id === id);
+      const here = of(branchId);
+      return {
+        ...item,
+        qty: here?.qty,
+        negative: here?.negative,
+        ...(here?.reserved_qty !== undefined && { reserved_qty: here.reserved_qty }),
+        ...(listed.length > 1 && { shops: listed.map((b) => ({ branch_id: b.id, name: b.name || b.code, qty: of(b.id)?.qty, negative: of(b.id)?.negative, here: b.id === branchId })) }),
+      };
+    });
+    made.set(under, rows);
+  }
+  return rows;
+}
+
+/**
+ * The stock list that `ask` is about, out of the whole list; undefined when it cannot be made. `before` are the answers the phone holds of the same
+ * shop, the best last: a buying price that only the shop's own list may carry stays.
+ */
+export function madeFrom(whole: Whole, ask: StockAsk, me: Reader, ...before: unknown[]): Whole | undefined {
+  if (!answerable(ask)) return undefined;
+  const narrow = <T extends { product_id?: string; description?: string; code?: string; category?: string; category_id?: string; negative?: boolean }>(rows: T[]) =>
+    filterItems(rows.filter((r) => (ask.categoryId === '' || r.category_id === ask.categoryId) && (!ask.negativeOnly || r.negative === true)), ask.query, (r) => [r.description ?? '', r.code ?? '', r.category ?? '']);
+  if (ask.branchId === null) return Array.isArray(whole) ? undefined : { ...whole, items: narrow(whole.items) };
+  const rows = Array.isArray(whole) ? whole : shopRows(whole, ask.branchId, me);
+  if (!rows) return undefined;
+  const costs = new Map(before.flatMap(rowsOf).filter((r) => r.cost_minor !== undefined).map((r) => [r.product_id, r.cost_minor]));
+  const shown = narrow(rows);
+  return costs.size === 0 ? shown : shown.map((r) => (r.cost_minor === undefined && costs.has(r.product_id) ? { ...r, cost_minor: costs.get(r.product_id) } : r));
+}
+
+/** Whether a shop's list made from `whole` shows buying prices that are the average of every shop: only when the whole list carries them. */
+export const averagesIn = (whole: Whole, ask: StockAsk, made: Whole): boolean =>
+  ask.branchId !== null && !Array.isArray(whole) && rowsOf(made).some((r) => byItem(whole).get(r.product_id ?? '')?.cost_minor !== undefined);
+
+/**
+ * The whole list with the figures that another stock list has just been answered with, or the same list when it had them already. So what any screen
+ * read last is what every list says with no internet. `branchId` is the shop the rows are of, null for rows over every shop.
+ */
+export function withNewer(whole: Whole, branchId: string | null, data: unknown): Whole {
+  const index = byItem(whole);
+  const changed = new Map<string, Row>();
+  for (const r of rowsOf(data)) {
+    const id = r.product_id ?? '';
+    const held = index.get(id);
+    if (!held) continue;
+    const next = Array.isArray(whole) ? sameShop(held, r, branchId) : everyShop(held, r, branchId);
+    if (next !== held) changed.set(id, next);
+  }
+  if (changed.size === 0) return whole;
+  const rows = rowsOf(whole).map((r) => changed.get(r.product_id ?? '') ?? r);
+  return Array.isArray(whole) ? rows : { ...whole, items: rows };
+}
+
+/** Whether a list of active items holds one that the whole list does not: it was added since. */
+export const addedSince = (whole: Whole, ask: StockAsk, data: unknown): boolean =>
+  !ask.includeInactive && !ask.includeClosed && rowsOf(data).some((r) => !byItem(whole).has(r.product_id ?? ''));
+
+/** The whole list with the quantity and price of one item at one shop, out of the row of any list of that shop: a stock list, Items or the items copy. */
+export function withItemAt(whole: Whole, branchId: string, row: { product_id?: string; id?: string; qty?: string; negative?: boolean; reserved_qty?: string; sell_minor?: number }): Whole {
+  const id = row.product_id ?? row.id ?? '';
+  const held = byItem(whole).get(id);
+  if (!held || row.qty === undefined) return whole;
+  const { reserved_qty: _kept, ...rest } = held;
+  return withNewer(whole, branchId, [{
+    ...(Array.isArray(whole) && rest), product_id: id, qty: row.qty, negative: row.negative ?? milliOf(row.qty) < 0,
+    ...(row.reserved_qty !== undefined && { reserved_qty: row.reserved_qty }),
+    ...(row.sell_minor !== undefined && { sell_minor: row.sell_minor }),
+  }]);
+}
+
+/** The new quantities in a shop's list: the same route answers both, so the row is taken as it is. */
+function sameShop(held: Row, row: Row, branchId: string | null): Row {
+  const same = branchId === null || (sameQty(held.qty, row.qty) && sameQty(held.reserved_qty, row.reserved_qty) && held.sell_minor === row.sell_minor);
+  return same ? held : row;
+}
+
+/** The new quantities put in the shops they are of, and the total of an item added up again. */
+function everyShop(held: Row, row: Row, branchId: string | null): Row {
+  const newer = new Map((branchId === null ? row.balances ?? [] : [{ branch_id: branchId, qty: row.qty, reserved_qty: row.reserved_qty }]).map((b) => [b.branch_id, b]));
+  let moved = false;
+  const balances = (held.balances ?? []).map((b) => {
+    const now = newer.get(b.branch_id);
+    if (!now || now.qty === undefined || (sameQty(now.qty, b.qty) && sameQty(now.reserved_qty, b.reserved_qty))) return b;
+    moved = true;
+    return { branch_id: b.branch_id, qty: now.qty, negative: milliOf(now.qty) < 0, ...(now.reserved_qty !== undefined && { reserved_qty: now.reserved_qty }) };
+  });
+  const sell = held.sell_minor !== undefined && row.sell_minor !== undefined ? row.sell_minor : held.sell_minor;
+  if (!moved && sell === held.sell_minor) return held;
+  const total = balances.reduce((sum, b) => sum + milliOf(b.qty ?? '0'), 0);
+  return { ...held, ...(sell !== undefined && { sell_minor: sell }), balances, total_qty: qtyString(total), negative: balances.some((b) => milliOf(b.qty ?? '0') < 0) };
+}

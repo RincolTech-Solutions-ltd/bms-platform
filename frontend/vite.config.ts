@@ -155,7 +155,8 @@ export function offlineFiles(): Plugin {
         for (let i = 0; i < needed.length; i++) {
           size += texts[i]!.length;
           // The shell is a pack of its own: a first visit has its files already, from opening the page.
-          if (size < PACK_CHARS && i !== shell.length - 1 && i !== needed.length - 1) continue;
+          // It stays whole however long its script grows (issue #1391).
+          if (i < shell.length - 1 || (size < PACK_CHARS && i !== shell.length - 1 && i !== needed.length - 1)) continue;
           const source = JSON.stringify(Object.fromEntries(needed.slice(from, i + 1).map((n, k) => [`/${n}`, texts[from + k]])));
           const fileName = `assets/offline-pack-${sha(source, 16)}.js`;
           this.emitFile({ type: 'asset', fileName, source });

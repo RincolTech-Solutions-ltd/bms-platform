@@ -495,6 +495,12 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   mutations run with `networkMode: 'always'` (`main.tsx`), so no change is ever held to be sent later (NFR-OFF-04).
   `OfflineBanner` is the one offline notice ("Figures are from today at 14:05"); Home's Shop card says Sell works offline. Tests:
   `read-cache.test.ts`, `offline-reading.dom.test.tsx`, `offline-context.dom.test.tsx`, `top-bar.dom.test.tsx`, `home-cards.dom.test.tsx`.
+- **Built (My stock always opens offline, issue #1391, FR-RET-161, ADR-262):** PWA only, no migration, no API change. The All shops stock list with no
+  filter (one shop's list for a person with one shop) is read in the background by `offline/stock-on-phone.ts` (`readInBackground`, same key and
+  function as the page, about every half hour) and kept in its own record (`stock:<host>|<user id>`, at most `STOCK_MAX_BYTES`, 6,000,000 characters).
+  Offline `answerFromWhole` fills every stock list from it by the rules in `offline/whole-stock.ts` (`madeFrom`, `withNewer`) and the keys in `offline/stock-lists.ts` (`stockAsk`), the
+  only one of the two the start script may import; a new filter of the stock lists goes there too. Searched stock lists, and lists the whole one covers, are not kept. Words for what it does not hold:
+  `areas/staff/retail/stock-offline.tsx`. Tests: `stock-always-offline.dom.test.tsx`, `stock-on-phone.test.ts`, `whole-stock.test.ts`.
 - **Built (the item page, issue #813, FR-RET-85, ADR-121):** no migration, no permission. `GET /retail/stock/items/{product_id}`
   (the item and its stock in each open branch the caller may read, a closed one only while it holds the item, the average buying
   price per shop with `retail.profit.read`) and `GET /retail/stock/items/{product_id}/movements` (`branch_id`, `from`, `to`,
@@ -3216,6 +3222,8 @@ Accepted (this list is the ADR index):
 - ADR-228 amendment (2026-12-27, #1614): a person who saved their own order of levels opens All sales, the cash lists, the Expenses
   report and Past purchases on those levels, on every day, never on the day view; Day by day chosen is kept (`opensOnLevels`,
   `opensWide` in `remembered.ts`, `hasOwnChain`, `hasOwnOrder`).
+- ADR-262 One whole stock list on the phone answers every stock list offline (Accepted, #1391; amends ADR-116 and 261): read by the app itself, in a
+  record of its own, put right by every newer stock answer; what it does not hold is said in one line.
 - ADR-259 The business chooses how its dated reports open (Accepted, #1861; amends ADR-228 and 236; amended by #1873): no setting any
   more; one button with words in the same place on every dated report, By shop (By year with one shop) on the days and By day on the
   steps, never both at once, one tap each way, its accessible name starting with its words, the last tap kept per report on the phone

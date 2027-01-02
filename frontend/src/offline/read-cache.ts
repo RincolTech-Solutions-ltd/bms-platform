@@ -1,8 +1,10 @@
-import { hydrate, onlineManager, type DehydratedState, type Query, type QueryClient, type QueryKey } from '@tanstack/react-query';
+import { hashKey, hydrate, onlineManager, type DehydratedState, type Query, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { droppedConnection, type Me } from '../api/client';
 import { businessToday, businessZone, daysBefore, showDayMonth } from '../api/business-day';
 import type { Connectivity } from './connectivity';
 import type { OfflineStore } from './store';
+import { newerRead } from './read-order';
+import { CATEGORIES_KEY, saysMore, searchedStock, stockAsk, unfilteredKey, type Whole } from './stock-lists';
 
 // Reading offline (issue #763, ADR-116, building on ADR-067): the figures last loaded on the screens a shop reads every day
 // are kept in the device store beside the catalogue copy, per business host and person, so the app opened with no network
@@ -25,6 +27,8 @@ export interface ReadCache {
   /** What the person was allowed to see when the copy was made ({@link accessOf}); a copy made under other rights is not used. */
   access?: string;
   entries: ReadEntry[];
+  /** Of the record of the whole stock list only (issue #1391): the list is longer than {@link STOCK_MAX_BYTES}, so it is not kept and its pages say so. */
+  tooLong?: boolean;
 }
 
 /** The most the copy may take, as JSON characters: a few hundred sales and the stock of a shop fit many times over. */
@@ -90,8 +94,13 @@ const STEPS = new Set(['usage', ...['expenses', 'expensesReport', 'savings', 'ba
 const CASH_RECORDS = new Set(['expenses', 'savings', 'bankings', 'withdrawals', 'advances', 'repayments']);
 export const RECORD_DAYS = 92;
 
-/** Whether a read of a kept kind is left out because its period starts too long ago: whole or not at all, as the sales (ADR-133 decision 2). */
-export function neverKept([area, part, ...rest]: QueryKey, now: number): boolean {
+/**
+ * Whether a read of a kept kind is left out: a stock list that was searched, for the whole list is searched on the phone (issue #1391, ADR-262), or
+ * records whose period starts too long ago: whole or not at all, as the sales (ADR-133 decision 2).
+ */
+export function neverKept(key: QueryKey, now: number): boolean {
+  if (searchedStock(key)) return true;
+  const [area, part, ...rest] = key;
   if (area !== 'retail' || !CASH_RECORDS.has(String(part))) return false;
   const from = rest.find((p): p is string => typeof p === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p));
   return from !== undefined && from < daysBefore(businessToday(new Date(now)), RECORD_DAYS);
@@ -99,6 +108,25 @@ export function neverKept([area, part, ...rest]: QueryKey, now: number): boolean
 
 /** The most those reports may take beside {@link READ_CACHE_MAX_BYTES}. */
 export const REPORTS_MAX_BYTES = 1_000_000;
+
+/**
+ * The most the whole stock list may take, in a space and a record of its own (issue #1391, ADR-262): nothing pushes it out and it pushes nothing out.
+ * 5,000 items in 6 shops, each with two packages, are 4,750,000 characters. A longer list is not kept and its pages say so.
+ */
+export const STOCK_MAX_BYTES = 6_000_000;
+
+/** Rows put in the whole list are written at most this often, and when the app is left: each time the whole record is written. */
+export const STOCK_WRITE_EVERY_MS = 5 * 60_000;
+
+/** About how many characters a list of rows takes, by every so many of them: a long list is not written out only to be counted. */
+export function sizeAbout(entry: ReadEntry): number {
+  const data = entry.state.data as { items?: unknown[] } | unknown[] | undefined;
+  const rows = Array.isArray(data) ? data : data?.items;
+  if (!Array.isArray(rows) || rows.length < 200) return JSON.stringify(entry).length;
+  const step = Math.floor(rows.length / 100);
+  const some = rows.filter((_, i) => i % step === 0);
+  return Math.ceil((JSON.stringify(some).length / some.length) * rows.length);
+}
 
 /** Whether a read is one of {@link REPORT_PARTS}, or the fees and the cancelled orders of Orders report. */
 function keptReport([area, part, third]: QueryKey): boolean {
@@ -214,15 +242,21 @@ export function entryOf(query: Query, now: number): ReadEntry | null {
   };
 }
 
+/** Whether the whole stock list kept beside the daily reads says all that this stock list does (issue #1391), so it needs no space of theirs. */
+function madeFromWhole(e: ReadEntry, whole: ReadEntry | undefined): boolean {
+  const ask = whole && stockAsk(e.queryKey);
+  return Boolean(ask) && !saysMore(ask!, e.state.data, whole!.state.data as Whole, newerRead(e.state, whole!.state));
+}
+
 /** The kept reads with the fresh ones in, newest first, those older than 30 days left out, cut to the size cap: one for the daily reads, one for the reports (issue #1864). */
-export function merged(before: ReadEntry[], fresh: ReadEntry[], now: number, maxBytes = READ_CACHE_MAX_BYTES, size: (e: ReadEntry) => number = (e) => JSON.stringify(e).length, maxReports = REPORTS_MAX_BYTES): ReadEntry[] {
+export function merged(before: ReadEntry[], fresh: ReadEntry[], now: number, maxBytes = READ_CACHE_MAX_BYTES, size: (e: ReadEntry) => number = (e) => JSON.stringify(e).length, maxReports = REPORTS_MAX_BYTES, whole?: ReadEntry): ReadEntry[] {
   const byHash = new Map(before.map((e) => [e.queryHash, e]));
   for (const e of fresh) {
     const old = byHash.get(e.queryHash);
     if (!old || old.state.dataUpdatedAt <= e.state.dataUpdatedAt) byHash.set(e.queryHash, e);
   }
   const newest = [...byHash.values()]
-    .filter((e) => keptForReading(e.queryKey) && now - e.state.dataUpdatedAt <= KEEP_DAYS * DAY_MS)
+    .filter((e) => keptForReading(e.queryKey) && !searchedStock(e.queryKey) && !madeFromWhole(e, whole) && now - e.state.dataUpdatedAt <= KEEP_DAYS * DAY_MS)
     .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt);
   const kept: ReadEntry[] = [];
   const left = { daily: maxBytes, reports: maxReports };
@@ -303,18 +337,20 @@ let serverRows = false;
 /** Puts rows the server has just answered into a list already read. The list keeps its own time and its mark to be read again: the rest of it is no newer. */
 export function putServerRows(client: QueryClient, query: Query, data: unknown): void {
   const { isInvalidated, dataUpdatedAt } = query.state;
+  // One change can bring another: a shop's row also goes into the whole stock list.
+  const within = serverRows;
   serverRows = true;
   try {
     client.setQueryData(query.queryKey, data, { updatedAt: dataUpdatedAt });
   } finally {
-    serverRows = false;
+    serverRows = within;
   }
   if (isInvalidated) query.invalidate();
 }
 
 export interface ReadKeeper {
-  /** Takes in the reads put back from this person's own copy, so they stay kept even when no screen reads them again. */
-  adopt(entries: ReadEntry[]): void;
+  /** Takes in the reads put back from this person's own copy, so they stay kept even when no screen reads them again; `stock`: those of its record. */
+  adopt(entries: ReadEntry[], stock?: ReadCache | null): void;
   /** Stops writing (the person, the business or their rights changed, or the layout left). */
   stop(): void;
   /** Settles once a write under way has finished (after `stop`, nothing further is written). */
@@ -345,7 +381,16 @@ export function keepReads(
   now: () => number = () => Date.now(),
   delayMs = SAVE_AFTER_MS,
   confirm: () => Promise<boolean> = () => Promise.resolve(false),
+  wholeKey: QueryKey = unfilteredKey(null),
+  maxStock = STOCK_MAX_BYTES,
 ): ReadKeeper {
+  // The whole stock list and its categories are a record of their own, written only when one of them changed (issue #1391).
+  const [wholeHash, stockHashes] = [hashKey(wholeKey), new Set([wholeKey, CATEGORIES_KEY].map((key) => hashKey(key)))];
+  let stockWritten: readonly (ReadEntry | undefined)[] = [];
+  let tooLong = false;
+  // Set while the record was written a moment ago; `due`: it has changed since.
+  let resting: ReturnType<typeof setTimeout> | undefined;
+  let due = false;
   // Each kept read with its size, and the answer it was made from: a poll that brings the same answer (React Query keeps the
   // same object) only moves the time, without measuring the read again. Measured as it is written: rows put in one after the other cost one.
   const mine = new Map<string, { entry: ReadEntry; size?: number; raw?: unknown }>();
@@ -360,21 +405,50 @@ export function keepReads(
     const size = before && raw !== undefined && before.raw === raw ? before.size : undefined;
     mine.set(entry.queryHash, { entry, size, raw });
   };
+  /** Whether a copy of these rights, or of others once a ping has said that the network answers, may be written over `before`. */
+  const mayWrite = async (before: ReadCache | null): Promise<boolean> => {
+    if (before !== null && !usable(before, access) && !confirmed) confirmed = await confirm().catch(() => false);
+    // The ping can take seconds: a keeper stopped meanwhile (sign-out, the layout left) writes nothing.
+    return !stopped && (before === null || usable(before, access) || confirmed);
+  };
+  const saveStock = async () => {
+    const entriesNow = [...stockHashes].map((hash) => mine.get(hash)?.entry);
+    if (entriesNow.every((e, i) => e === stockWritten[i])) return;
+    // A list read anew is written at once. A sale that changed a row of it, or the categories read once more, waits for the next ones.
+    const anew = entriesNow.some((e, i) => e && !stockWritten[i]) || entriesNow[0]?.state.dataUpdatedAt !== stockWritten[0]?.state.dataUpdatedAt;
+    if (!anew && resting !== undefined) return void (due = true);
+    // What another start of the app kept is looked at once: after that the record is this keeper's own.
+    const before = stockWritten.length === 0 ? await store.readCache(scope, 'stock') : null;
+    if (!(await mayWrite(before))) return;
+    const kept = new Map((usable(before, access) ? before.entries : []).map((e) => [e.queryHash, e]));
+    for (const e of entriesNow) if (e && (kept.get(e.queryHash)?.state.dataUpdatedAt ?? 0) <= e.state.dataUpdatedAt) kept.set(e.queryHash, e);
+    const whole = kept.get(wholeHash);
+    if (before && usable(before, access)) tooLong = before.tooLong === true;
+    if (whole) tooLong = sizeAbout(whole) > maxStock;
+    if (tooLong) kept.delete(wholeHash);
+    await store.putReadCache(scope, { savedAt: now(), access, entries: [...kept.values()], ...(tooLong && { tooLong }) }, 'stock');
+    stockWritten = entriesNow;
+    due = false;
+    clearTimeout(resting);
+    if (!stopped) resting = setTimeout(() => { resting = undefined; if (due) save(); }, STOCK_WRITE_EVERY_MS);
+  };
   const save = () => {
     timer = undefined;
     writing = writing
+      // A phone too full for the stock list still keeps the daily reads.
+      .then(() => (stopped ? undefined : saveStock().catch(() => undefined)))
       .then(async () => {
         if (stopped) return;
         const before = await store.readCache(scope);
-        if (before !== null && !usable(before, access) && !confirmed) {
-          confirmed = await confirm().catch(() => false);
-          // The ping can take seconds: a keeper stopped meanwhile (sign-out, the layout left) writes nothing.
-          if (!confirmed || stopped) return;
-        }
+        if (!(await mayWrite(before))) return;
         // A copy of the older form of these rights is written again under the new form here (issue #847).
         const kept = usable(before, access) ? entriesUnder(before, access) : [];
-        const sizes = new Map([...mine.values()].map((m) => [m.entry, (m.size ??= JSON.stringify(m.entry).length)]));
-        const entries = merged(kept, [...mine.values()].map((m) => m.entry), now(), READ_CACHE_MAX_BYTES, (e) => sizes.get(e) ?? JSON.stringify(e).length);
+        const daily = [...mine].filter(([hash]) => !stockHashes.has(hash)).map(([, m]) => m);
+        const sizes = new Map(daily.map((m) => [m.entry, m]));
+        const sizeOf = (e: ReadEntry) => { const m = sizes.get(e); return m ? (m.size ??= JSON.stringify(e).length) : JSON.stringify(e).length; };
+        // A list is left to the whole one only as that is written.
+        const whole = tooLong ? undefined : stockWritten.find((e) => e?.queryHash === wholeHash);
+        const entries = merged(kept.filter((e) => !stockWritten.some((w) => w?.queryHash === e.queryHash)), daily.map((m) => m.entry), now(), READ_CACHE_MAX_BYTES, sizeOf, REPORTS_MAX_BYTES, whole);
         if (!stopped) await store.putReadCache(scope, { savedAt: now(), access, entries });
       })
       // A full disk keeps the last copy; the next load tries again.
@@ -388,14 +462,31 @@ export function keepReads(
     else return;
     timer ??= setTimeout(save, delayMs);
   });
+  // Left for another app, or about to be closed: nothing waits.
+  const left = () => {
+    if (document.visibilityState !== 'hidden' || (!due && timer === undefined)) return;
+    clearTimeout(timer);
+    clearTimeout(resting);
+    resting = undefined;
+    save();
+  };
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', left);
   const stop = () => {
     stopped = true;
     off();
+    clearTimeout(resting);
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', left);
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
   };
   return {
-    adopt: (entries) => entries.forEach((e) => take(e)),
+    adopt: (entries, stock) => {
+      for (const e of entries) if ((mine.get(e.queryHash)?.entry.state.dataUpdatedAt ?? 0) < e.state.dataUpdatedAt) take(e);
+      if (!stock || stockWritten.length > 0) return;
+      // Written already: an app that is only opened writes no long list.
+      stockWritten = [...stockHashes].map((hash) => entries.find((e) => e.queryHash === hash));
+      tooLong = stock.tooLong === true;
+    },
     stop,
     settled: () => writing,
     forget: async () => {
@@ -408,8 +499,10 @@ export function keepReads(
     dropOther: () => {
       const drop = writing.then(async () => {
         if (stopped) return;
-        const now = await store.readCache(scope);
-        if (now !== null && !usable(now, access) && !stopped) await store.deleteReadCache(scope);
+        for (const part of ['daily', 'stock'] as const) {
+          const now = await store.readCache(scope, part);
+          if (now !== null && !usable(now, access) && !stopped) await store.deleteReadCache(scope, part);
+        }
       });
       writing = drop.catch(() => undefined);
       return drop;
@@ -425,6 +518,11 @@ export function keepReads(
 
 /** When each read put back from the phone's copy was loaded, by query hash, until the server answers it again (issue #976). */
 const restoredAt = new Map<string, number>();
+
+/** A list made on the phone from a saved one is a saved copy too (issue #1391). */
+export function markSaved(queryHash: string, at: number): void {
+  restoredAt.set(queryHash, at);
+}
 
 /**
  * Whether a query on screen still holds the copy put back from the phone, not an answer of the server this session: a saved

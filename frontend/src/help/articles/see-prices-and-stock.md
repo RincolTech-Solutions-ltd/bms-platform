@@ -6,7 +6,7 @@ module: retail
 needs: retail.stock.read
 needs_any: retail.sale.create, retail.price.edit, retail.sale.all_sellers, retail.profit.read
 screens: /staff/retail/prices-and-stock
-words: minimum price, minimum profit, lowest price, cost price, buying price, selling price, wholesale price, price list, prices, item price, quantity, quantity available, cost, below cost, stock value, what my stock cost
+words: no internet, offline, minimum price, minimum profit, lowest price, cost price, buying price, selling price, wholesale price, price list, prices, item price, quantity, quantity available, cost, below cost, stock value, what my stock cost
 ---
 **Prices and stock** shows every item on one list: how many you have, the buying price and the selling price.
 
@@ -16,6 +16,8 @@ words: minimum price, minimum profit, lowest price, cost price, buying price, se
 4. To see all your shops together, choose **All shops** at the top. The list then shows the total, and a tap on an item shows how many each shop has.
 
 > When the owner lets staff use a price list, such as Wholesale, its price stands with the selling price, and the prices of each carton or box are under them. **Same** means the item has no price in that list, so it sells at the selling price. My stock shows these prices too: tap an item there to see them all.
+
+> With no internet, **Prices and stock** and **My stock** still open, for every shop, with the figures your phone saw last. Inactive items, closed shops and totals show when you are online.
 
 > Do you want to stop sales at a price that is too low? Tap **Set the minimum profit** above the list. It is there for people who may change prices and open **Retail settings**.
 

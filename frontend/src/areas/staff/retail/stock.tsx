@@ -19,7 +19,7 @@ import { EmptyState, SkeletonList } from '../../../components/states';
 import { BranchRequired, CategoryLabel, Gate, ItemPageLink, NoStockHere, Problem, money, useBranchView, useCostAccess, useIsPhone, useProfitAccess } from './ui';
 import { ChangeItem, mayChange } from './change-item';
 import { useStaff } from '../context';
-import { ListPending, ShopNow, toTop, useTopOnSearch } from './phone-list';
+import { ListPending, STOCK_TOO_LONG, ShopNow, toTop, useTopOnSearch } from './phone-list';
 import { allOf, placesWord } from '../covers-words';
 import { PRICES_AND_STOCK, needsOf } from './permissions';
 import { ALL_KEY } from './drill-ui';
@@ -40,6 +40,10 @@ import { stockScope, type Scope } from '../../../offline/item-figures';
 import { UnfinishedCounts } from './unfinished-counts';
 import { LowStockLine } from './stock-minimum';
 import { WaitingCounts } from './stocktake-waiting';
+import { AveragesOfAllShops, LevelFrom, NO_TOTALS, NotInTheCopy, noLevelWords, useNoTotals } from './stock-offline';
+import { Reach } from '../../../offline/not-the-internet';
+import { useOffline } from '../../../offline/offline-context';
+import { useHeldItem, useMadeHere } from '../../../offline/stock-on-phone';
 import { NotSellingList, SuggestedMinimums } from './not-selling';
 import { Amounts } from '../../../components/Amounts';
 
@@ -405,7 +409,8 @@ const textOf = (v: unknown) => (typeof v === 'string' && v !== '' ? v : undefine
 
 /** Issue #336: `?item=<id>` shows that one item's stock, found by its code, with a way back to every item. */
 function useItemFromAddress(item: string | undefined) {
-  const product = useQuery({ queryKey: ['retail', 'product', item], queryFn: () => retail.getProduct(item ?? ''), enabled: item !== undefined });
+  const held = useHeldItem(useStaff().me);
+  const product = useQuery({ queryKey: ['retail', 'product', item], queryFn: () => retail.getProduct(item ?? ''), enabled: item !== undefined, placeholderData: () => held(item) });
   return { item, product };
 }
 
@@ -429,7 +434,7 @@ export function StockPage() {
   const list = useListView(listUser(me), 'stock', STOCK_ORDER);
   const search = useLiveSearch();
   // One item from the address is a plain list of that item, never grouped.
-  const grouped = list.view === 'grouped' && !oneItem;
+  const wantsGroups = list.view === 'grouped' && !oneItem;
   // Issue #690: digits that are a known barcode search by that item's code.
   const find = useFindTerm(search.term);
   const query = oneItem ? (fromAddress.product.data?.code ?? '') : find.query;
@@ -460,6 +465,12 @@ export function StockPage() {
   useEffect(() => {
     if (typed && oneItem) go('/staff/retail/stock', {}, true);
   }, [typed, oneItem, go]);
+  const shopChosen = !all && branchId !== null;
+  const stockFilter: StockFilter = { query, categoryId, negativeOnly, level, includeClosed: showClosed, includeInactive: showInactive };
+  // Issue #1391: with no internet and no totals on the phone, every item is shown in their place.
+  const noTotals = useNoTotals(stockFilter, withoutShop(list.chain, shopChosen), shopChosen ? { branchId } : {}) && wantsGroups;
+  const grouped = wantsGroups && !noTotals;
+  const tooLong = useOffline()?.stockTooLong;
   // Issue #1512 (ADR-235): the list is read whole, every level, and Low and Out narrow it by the two lists the server answers for them, so a
   // chip answers at once, also with no internet, and its count is of the very rows it shows.
   const oneKey = ['retail', 'stock', branchId, query, categoryId, negativeOnly, '', showInactive];
@@ -483,6 +494,7 @@ export function StockPage() {
   // After the list itself, so the first rows never wait for them.
   const screen = useMemo(() => onScreen(result.data, result.dataUpdatedAt, stockScope(all ? null : branchId, showClosed)), [result.data, result.dataUpdatedAt, all, branchId, showClosed]);
   const { levels, reads } = useStockLevels({ branchId: all ? null : branchId, includeInactive: showInactive, includeClosed: showClosed }, screen, !grouped && !quiet && (all || branchId !== null) && result.data !== undefined);
+  const madeHere = useMadeHere(all ? manyKey : oneKey);
   const levelRead = level === '' ? undefined : reads[level];
   const finding = result.isPlaceholderData || (result.isFetching && result.fetchStatus !== 'idle');
   // A known barcode shows its own item alone, not the items whose code only begins the same.
@@ -512,8 +524,6 @@ export function StockPage() {
   const uncheckedLevels = result.data !== undefined && !result.error && (reads.low.isError || reads.out.isError);
   // The whole-business view is the stock "by location": a last crumb says so (components/breadcrumbs.tsx).
   useCrumbTail(all ? 'By location' : undefined);
-  const stockFilter: StockFilter = { query, categoryId, negativeOnly, level, includeClosed: showClosed, includeInactive: showInactive };
-  const shopChosen = !all && branchId !== null;
   const correctable = mayChange(me, branchId) && (all || branchId !== null) ? { branchId } : undefined;
   const narrowing = { pending: result.isPlaceholderData, searching: query !== '', filterKey: [all ? 'all' : branchId, query, categoryId, negativeOnly, level, showInactive].join('|') };
   const closedHidden = !quiet && all && !grouped && !showClosed ? (many.data?.closed_branches ?? 0) : 0;
@@ -668,7 +678,15 @@ export function StockPage() {
           </div>
         </>
       )}
-      {!quiet && !grouped && (result.isPending || (result.data !== undefined && levelRead?.isPending)) && (all || branchId !== null) && <ListPending paused={(result.isPending ? result : levelRead ?? result).fetchStatus === 'paused'}><SkeletonList label="Loading stock" /></ListPending>}
+      {!quiet && !grouped && (result.isPending || (result.data !== undefined && levelRead?.isPending)) && (all || branchId !== null) && <ListPending paused={(result.isPending ? result : levelRead ?? result).fetchStatus === 'paused'} instead={result.isPending ? (tooLong ? <Reach>{STOCK_TOO_LONG}</Reach> : undefined) : level === '' ? undefined : <Reach>{noLevelWords(level)}</Reach>}><SkeletonList label="Loading stock" /></ListPending>}
+      {!quiet && noTotals && (shown ?? 0) > 0 && <p className="hint" role="status" data-testid="no-totals"><Reach>{NO_TOTALS}</Reach></p>}
+      {!quiet && !grouped && (
+        <>
+          <NotInTheCopy queryKey={all ? manyKey : oneKey} inactive={inactiveChosen} closed={all && showClosed} />
+          <AveragesOfAllShops queryKey={all ? manyKey : oneKey} shown={canCost && one.data?.some((r) => r.cost_minor !== undefined) === true} />
+          <LevelFrom level={level} readAt={levelRead?.at} listAt={result.dataUpdatedAt} />
+        </>
+      )}
       {!quiet && !grouped && <Problem error={result.error} />}
       {!quiet && !grouped && uncheckedLevels && (
         <div role="alert" className="alert alert-info">
@@ -676,8 +694,9 @@ export function StockPage() {
           <button type="button" className="btn-sm" onClick={() => { void reads.low.refetch(); void reads.out.refetch(); }}>Check again</button>
         </div>
       )}
-      {!quiet && !grouped && shown === 0 && search.term && !looking && (
+      {!quiet && !grouped && shown === 0 && search.term && (!looking || madeHere) && (
         <NoItem
+          onPhone={madeHere}
           term={search.term}
           onClear={search.clear}
           category={(categories.data ?? []).find((c) => c.id === categoryId)?.name}

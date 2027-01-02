@@ -3,7 +3,8 @@
 ## Status
 
 Accepted (issue #1864, asked by a pilot shop many times since November 2026). Amends ADR-116 (decisions 1 and 4), ADR-133 (decisions 1, 3 and 6),
-ADR-067 (decision 13) and ADR-137 (decision 8). No migration, no endpoint, no permission.
+ADR-067 (decision 13) and ADR-137 (decision 8). Amended by ADR-262 (issue #1391: the stock list has a space of its own). No migration, no endpoint,
+no permission.
 
 ## Context
 
